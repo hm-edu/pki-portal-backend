@@ -46,8 +46,8 @@ github.com/getsentry/sentry-go v0.50.0 h1:gkO59rn/i0RCAXUUTflC5QVbTQGPXbaFabs2ol
 github.com/getsentry/sentry-go v0.50.0/go.mod h1:+xsDuN+SoRN/xfs1hdq78wnrE3omIZf+FCuh9FOW1C8=
 github.com/getsentry/sentry-go/echo v0.50.0 h1:ZbyGN1u3CrOwSWvgVUXUZpBwU3+Nq8TygrgDFDw39FI=
 github.com/getsentry/sentry-go/echo v0.50.0/go.mod h1:XqMwnFGdZEq9IsDOyetT1QErNKxfxGUFMef0uk8HlyM=
-github.com/go-acme/lego/v5 v5.8.2 h1:pRf0+Tr5dBlYxvolqbNQaz0cT6aNJIWA3Bd+0Hmgvfk=
-github.com/go-acme/lego/v5 v5.8.2/go.mod h1:QuzS7eDQ0Kl7DzoQ+2h6qsn81oCF4Hb3TsNjvYC+bTI=
+github.com/go-acme/lego/v5 v5.9.0 h1:lcUQQWIDf5FB5oEJ8bVkJX1hL3QNyrwQh7houyMNyBY=
+github.com/go-acme/lego/v5 v5.9.0/go.mod h1:Nz/bDbY88oklGQItSMqQjtd0pRwTPZozGE6WRLDPYAo=
 github.com/go-co-op/gocron/v2 v2.23.2 h1:MI2iotc5ybmfcWWDZ8yL30uk8oIYm+1RK17ZEg/ivlE=
 github.com/go-co-op/gocron/v2 v2.23.2/go.mod h1:QwAfxPmGC9tPDL5R9R3inaJYPDvYEXs/zkYrXD3L9jk=
 github.com/go-errors/errors v1.4.2 h1:J6MZopCL4uSllY1OfXM374weqZFFItUbrImctkmUxIA=
