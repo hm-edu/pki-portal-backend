@@ -69,7 +69,7 @@ require (
 )
 
 require (
-	github.com/go-acme/lego/v5 v5.8.2
+	github.com/go-acme/lego/v5 v5.9.0
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/hm-edu/portal-apis v0.0.0-20260722062737-d43882e11746
 	github.com/jackc/pgx/v5 v5.13.0
