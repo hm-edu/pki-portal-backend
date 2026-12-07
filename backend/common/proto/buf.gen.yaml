@@ -1,0 +1,12 @@
+# Generates the Go code for the public API of the portal (the API used by the
+# frontend). Run "go generate ./..." inside backend/common.
+version: v2
+plugins:
+  - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
+    out: ../gen
+    opt:
+      - paths=source_relative
+  - local: ["go", "run", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@v2.0.2"]
+    out: ../gen
+    opt:
+      - paths=source_relative

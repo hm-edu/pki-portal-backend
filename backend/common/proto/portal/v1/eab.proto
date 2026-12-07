@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package portal.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
+
+// EabService manages the ACME external account keys of the logged in user. It
+// requires the scope "EAB".
+service EabService {
+  // Lists all existing external account keys.
+  rpc ListKeys(ListKeysRequest) returns (ListKeysResponse);
+  // Creates a new external account key.
+  rpc CreateKey(CreateKeyRequest) returns (CreateKeyResponse);
+  // Deletes an existing external account key.
+  rpc DeleteKey(DeleteKeyRequest) returns (DeleteKeyResponse);
+}
+
+// ExternalAccountKey is an ACME external account binding key.
+message ExternalAccountKey {
+  string id = 1;
+  // The HMAC key (base64url encoded without padding).
+  string key_bytes = 2;
+  // The time the key was bound to an ACME account. Not set as long as the key
+  // is unused.
+  google.protobuf.Timestamp bound_at = 3;
+  string comment = 4;
+}
+
+message ListKeysRequest {}
+
+message ListKeysResponse {
+  repeated ExternalAccountKey keys = 1;
+}
+
+message CreateKeyRequest {
+  // The optional comment of the key to create.
+  string comment = 1;
+}
+
+message CreateKeyResponse {
+  ExternalAccountKey key = 1;
+}
+
+message DeleteKeyRequest {
+  string id = 1;
+}
+
+message DeleteKeyResponse {}

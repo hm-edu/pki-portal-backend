@@ -1,0 +1,193 @@
+package rpc
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/hm-edu/portal-common/api"
+	"github.com/hm-edu/portal-common/auth"
+	portalv1 "github.com/hm-edu/portal-common/gen/portal/v1"
+	"github.com/hm-edu/portal-common/gen/portal/v1/portalv1connect"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+)
+
+type eabService struct {
+	portalv1connect.UnimplementedEabServiceHandler
+}
+
+func (eabService) ListKeys(ctx context.Context, _ *portalv1.ListKeysRequest) (*portalv1.ListKeysResponse, error) {
+	user, err := auth.UserFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &portalv1.ListKeysResponse{Keys: []*portalv1.ExternalAccountKey{{Id: "key-of-" + user, KeyBytes: "c2VjcmV0"}}}, nil
+}
+
+// fakeParser accepts the tokens "<email>" and "<email>:<scope>".
+func fakeParser(token string) (*jwt.Token, error) {
+	if token == "invalid" {
+		return nil, errors.New("signature is invalid")
+	}
+	email, scope, _ := strings.Cut(token, ":")
+	return &jwt.Token{Valid: true, Claims: jwt.MapClaims{"sub": email, "email": email, "scope": "openid " + scope}}, nil
+}
+
+// servePublic starts a public server providing the EabService and returns its
+// base URL.
+func servePublic(t *testing.T, healthy func(context.Context) error) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	config := &api.Config{CorsAllowedOrigins: []string{"https://portal.example.edu"}}
+	scopes := map[string]string{portalv1connect.EabServiceName: "EAB"}
+	srv := newPublicServer(config, zap.NewNop(), fakeParser, scopes, healthy, func(server *connect.Server) {
+		portalv1connect.RegisterEabServiceHandler(server, eabService{})
+	})
+	stopCh := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.Serve(listener, stopCh)
+	}()
+	t.Cleanup(func() {
+		close(stopCh)
+		<-done
+	})
+	return "http://" + listener.Addr().String()
+}
+
+// withToken returns a context sending the given bearer token.
+func withToken(ctx context.Context, token string) context.Context {
+	ctx, info := connect.NewClientContext(ctx)
+	info.RequestHeader().Set("Authorization", "Bearer "+token)
+	return ctx
+}
+
+func TestPublicServerAuthentication(t *testing.T) {
+	baseURL := servePublic(t, nil)
+	rpcClient := connect.NewClient(connecthttp.NewTransport(http.DefaultClient, baseURL))
+	eab := portalv1connect.NewEabServiceClient(rpcClient)
+	user := portalv1connect.NewUserServiceClient(rpcClient)
+
+	// No token at all.
+	_, err := eab.ListKeys(t.Context(), &portalv1.ListKeysRequest{})
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+	_, err = user.WhoAmI(t.Context(), &portalv1.WhoAmIRequest{})
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+
+	// Token rejected by the parser.
+	_, err = eab.ListKeys(withToken(t.Context(), "invalid"), &portalv1.ListKeysRequest{})
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+	assert.NotContains(t, err.Error(), "signature", "details of the token validation must not be leaked")
+
+	// Valid token without the scope required by the service.
+	_, err = eab.ListKeys(withToken(t.Context(), "max@example.edu:Domains"), &portalv1.ListKeysRequest{})
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+
+	// ... which is still sufficient for the services requiring no scope.
+	who, err := user.WhoAmI(withToken(t.Context(), "max@example.edu:Domains"), &portalv1.WhoAmIRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, "max@example.edu", who.GetEmail())
+
+	// Valid token with the required scope.
+	keys, err := eab.ListKeys(withToken(t.Context(), "max@example.edu:EAB"), &portalv1.ListKeysRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, "key-of-max@example.edu", keys.GetKeys()[0].GetId())
+}
+
+// TestPublicServerJSON calls the API like a browser or curl does: a plain
+// HTTP POST with a JSON body.
+func TestPublicServerJSON(t *testing.T) {
+	baseURL := servePublic(t, nil)
+
+	post := func(token string) (*http.Response, string) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, baseURL+"/portal.v1.EabService/ListKeys", strings.NewReader("{}"))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		return resp, string(body)
+	}
+
+	resp, body := post("max@example.edu:EAB")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+	assert.JSONEq(t, `{"keys":[{"id":"key-of-max@example.edu","keyBytes":"c2VjcmV0"}]}`, body)
+
+	resp, body = post("")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	assert.JSONEq(t, `{"code":"unauthenticated","message":"missing or malformed jwt"}`, body)
+
+	resp, _ = post("max@example.edu")
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+}
+
+func TestPublicServerCORS(t *testing.T) {
+	baseURL := servePublic(t, nil)
+
+	preflight := func(origin string) *http.Response {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, baseURL+"/portal.v1.EabService/ListKeys", nil)
+		require.NoError(t, err)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		// Browsers send the names lower-cased and sorted.
+		req.Header.Set("Access-Control-Request-Headers", "authorization,baggage,connect-protocol-version,content-type,sentry-trace")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp
+	}
+
+	resp := preflight("https://portal.example.edu")
+	assert.Equal(t, "https://portal.example.edu", resp.Header.Get("Access-Control-Allow-Origin"))
+	assert.Contains(t, resp.Header.Get("Access-Control-Allow-Methods"), http.MethodPost)
+	assert.NotEmpty(t, resp.Header.Get("Access-Control-Allow-Headers"))
+
+	resp = preflight("https://evil.example.com")
+	assert.Empty(t, resp.Header.Get("Access-Control-Allow-Origin"))
+}
+
+func TestPublicServerProbes(t *testing.T) {
+	var healthErr error
+	baseURL := servePublic(t, func(context.Context) error { return healthErr })
+
+	get := func(path string) (int, string) {
+		resp, err := http.Get(baseURL + path)
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		return resp.StatusCode, string(body)
+	}
+
+	// The probes are reachable without a token.
+	status, body := get("/readyz")
+	assert.Equal(t, http.StatusOK, status)
+	assert.JSONEq(t, `{"status":"OK"}`, body)
+
+	status, body = get("/healthz")
+	assert.Equal(t, http.StatusOK, status)
+	assert.JSONEq(t, `{"status":"OK"}`, body)
+
+	healthErr = errors.New("database is down")
+	status, body = get("/healthz")
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.JSONEq(t, `{"status":"Service Unavailable"}`, body)
+}

@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"github.com/hm-edu/pki-service/pkg/database"
-	"github.com/hm-edu/pki-service/pkg/grpc"
+	"github.com/hm-edu/pki-service/pkg/rpc"
 	"github.com/hm-edu/pki-service/pkg/worker"
 	"github.com/hm-edu/portal-common/api"
 	"github.com/spf13/cobra"
@@ -17,7 +17,7 @@ var notifyCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, _ []string) {
 		logger, deferFunc, viper := api.PrepareEnv(cmd)
 		defer deferFunc(logger)
-		var grpcCfg grpc.Config
+		var grpcCfg rpc.Config
 		if err := viper.Unmarshal(&grpcCfg); err != nil {
 			logger.Panic("config unmarshal failed", zap.Error(err))
 		}

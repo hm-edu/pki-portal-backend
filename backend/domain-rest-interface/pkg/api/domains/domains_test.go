@@ -2,28 +2,24 @@ package domains
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hm-edu/domain-rest-interface/ent"
 	"github.com/hm-edu/domain-rest-interface/ent/enttest"
 	"github.com/hm-edu/domain-rest-interface/pkg/database"
-	"github.com/hm-edu/domain-rest-interface/pkg/model"
 	"github.com/hm-edu/domain-rest-interface/pkg/store"
 	pb "github.com/hm-edu/portal-apis"
-	"go.uber.org/zap"
-
+	"github.com/hm-edu/portal-common/auth"
+	portalv1 "github.com/hm-edu/portal-common/gen/portal/v1"
 	"github.com/hm-edu/portal-common/helper"
-	"github.com/hm-edu/portal-common/logging"
-	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
-	"google.golang.org/grpc"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	// Importing the go-sqlite3 is required to create a sqlite3 database.
@@ -33,64 +29,87 @@ import (
 type MockPkiService struct {
 }
 
-func (s *MockPkiService) RevokeCertificate(context.Context, *pb.RevokeSslRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (s *MockPkiService) RevokeCertificate(context.Context, *pb.RevokeSslRequest) (*emptypb.Empty, error) {
 	return &emptypb.Empty{}, nil
 }
 
-func (s *MockPkiService) IssueCertificate(context.Context, *pb.IssueSslRequest, ...grpc.CallOption) (*pb.IssueSslResponse, error) {
+func (s *MockPkiService) IssueCertificate(context.Context, *pb.IssueSslRequest) (*pb.IssueSslResponse, error) {
 	return &pb.IssueSslResponse{}, nil
 }
 
-func (s *MockPkiService) ListCertificates(context.Context, *pb.ListSslRequest, ...grpc.CallOption) (*pb.ListSslResponse, error) {
+func (s *MockPkiService) ListCertificates(context.Context, *pb.ListSslRequest) (*pb.ListSslResponse, error) {
 	return &pb.ListSslResponse{}, nil
 }
 
-func (s *MockPkiService) CertificateDetails(context.Context, *pb.CertificateDetailsRequest, ...grpc.CallOption) (*pb.SslCertificateDetails, error) {
+func (s *MockPkiService) CertificateDetails(context.Context, *pb.CertificateDetailsRequest) (*pb.SslCertificateDetails, error) {
 	return &pb.SslCertificateDetails{}, nil
 }
 
-func (s *MockPkiService) CollectCertificate(context.Context, *pb.CollectSslRequest, ...grpc.CallOption) (*pb.IssueSslResponse, error) {
+func (s *MockPkiService) CollectCertificate(context.Context, *pb.CollectSslRequest) (*pb.IssueSslResponse, error) {
 	return &pb.IssueSslResponse{}, nil
 }
-func TestCreateDomainsWithoutTokenAndMiddleware(t *testing.T) {
-	e := echo.New()
+
+// setup creates a handler working on an empty in-memory database.
+func setup(t *testing.T, admins ...string) (*Handler, *store.DomainStore, *ent.Client) {
+	t.Helper()
 	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
+	t.Cleanup(func() { _ = client.Close() })
 	database.DB.Internal, _, _ = sqlmock.New()
+	st := store.NewDomainStore(client)
+	if admins == nil {
+		admins = []string{}
+	}
+	return NewHandler(st, &MockPkiService{}, admins), st, client
+}
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
+// seed creates the domains used by the permission tests.
+func seed(st *store.DomainStore) {
+	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "bar.example.com", Owner: "test", Approved: false})
+	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "foo.example.com", Owner: "test", Approved: true})
+	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "max", Approved: true})
+	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.bar.example.com", Owner: "max", Approved: true})
+	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.example.com", Owner: "max", Approved: true})
+}
 
-	h := NewHandler(store.NewDomainStore(client), &MockPkiService{}, []string{})
-	assert.Error(t, h.CreateDomain(c))
+// as returns the context of a call authenticated as the given e-mail address.
+func as(email string) context.Context {
+	return auth.NewContext(context.Background(), jwt.MapClaims{"email": email})
+}
+
+func assertDomain(t *testing.T, expected, actual *portalv1.Domain) {
+	t.Helper()
+	assert.Truef(t, proto.Equal(expected, actual), "expected %v, got %v", expected, actual)
+}
+
+func assertCode(t *testing.T, code connect.Code, err error) {
+	t.Helper()
+	if assert.Error(t, err) {
+		assert.Equal(t, code, connect.CodeOf(err))
+	}
+}
+
+func TestCreateDomainsWithoutToken(t *testing.T) {
+	h, _, _ := setup(t)
+
+	_, err := h.CreateDomain(context.Background(), &portalv1.CreateDomainRequest{Fqdn: "example.com"})
+	assertCode(t, connect.CodeInvalidArgument, err)
 }
 
 func TestSimplePermssions(t *testing.T) {
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-	st := store.NewDomainStore(client)
-	h := NewHandler(st, &MockPkiService{}, []string{})
+	h, st, _ := setup(t)
 
 	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: false})
 
 	domains, err := h.enumerateDomains(context.Background(), "test", zap.L())
 	assert.NoError(t, err)
-	assert.Len(t, domains, 1)
-	assert.Equal(t, &model.Domain{Delegations: []*model.Delegation{}, FQDN: "example.com", ID: 1, Owner: "test", Approved: false, Permissions: model.Permissions{CanDelete: true, CanTransfer: false, CanApprove: false, CanDelegate: false}}, domains[0])
+	require.Len(t, domains, 1)
+	assertDomain(t, &portalv1.Domain{Fqdn: "example.com", Id: 1, Owner: "test", Approved: false, Permissions: &portalv1.DomainPermissions{CanDelete: true}}, domains[0])
 }
 
 func TestDeletePermissions(t *testing.T) {
 
 	tc := []struct {
-		ID      int
+		ID      int32
 		User    string
 		Success bool
 	}{{ID: 3, User: "max", Success: true},
@@ -104,520 +123,201 @@ func TestDeletePermissions(t *testing.T) {
 	for _, c := range tc {
 
 		t.Run(fmt.Sprintf("%v_%v", c.ID, c.User), func(t *testing.T) {
-			e := echo.New()
-			client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-			defer func(*ent.Client) {
-				_ = client.Close()
-			}(client)
-			database.DB.Internal, _, _ = sqlmock.New()
-			st := store.NewDomainStore(client)
-			h := NewHandler(st, &MockPkiService{}, []string{})
+			h, st, _ := setup(t)
+			seed(st)
 
-			_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "bar.example.com", Owner: "test", Approved: false})
-			_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "foo.example.com", Owner: "test", Approved: true})
-			_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "max", Approved: true})
-			_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.bar.example.com", Owner: "max", Approved: true})
-			_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.example.com", Owner: "max", Approved: true})
-			req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/%d", c.ID), nil)
-
-			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			rec := httptest.NewRecorder()
-			ctx := e.NewContext(req, rec)
-			ctx.SetRequest(ctx.Request().WithContext(context.WithValue(ctx.Request().Context(), logging.LoggingContextKey, zap.L())))
-			ctx.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": c.User}})
-			ctx.SetPath("/:id")
-			ctx.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprint(c.ID)}})
-
-			resp := h.DeleteDomain(ctx)
+			_, err := h.DeleteDomain(as(c.User), &portalv1.DeleteDomainRequest{Id: c.ID})
 			if c.Success {
-				assert.NoError(t, resp)
+				assert.NoError(t, err)
 			} else {
-				assert.Error(t, resp)
+				assert.Error(t, err)
 			}
 		})
 	}
 }
 
 func TestListHandlerAdmin(t *testing.T) {
+	h, st, _ := setup(t, "test")
+	seed(st)
 
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-	st := store.NewDomainStore(client)
-	h := NewHandler(st, &MockPkiService{}, []string{"test"})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "bar.example.com", Owner: "test", Approved: false})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "foo.example.com", Owner: "test", Approved: true})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "max", Approved: true})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.bar.example.com", Owner: "max", Approved: true})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.example.com", Owner: "max", Approved: true})
-	req := httptest.NewRequest(http.MethodDelete, "/", nil)
-
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	ctx := e.NewContext(req, rec)
-	ctx.SetRequest(ctx.Request().WithContext(context.WithValue(ctx.Request().Context(), logging.LoggingContextKey, zap.L())))
-	ctx.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	err := h.ListDomains(ctx)
-	assert.NoError(t, err)
-	list := []model.Domain{}
-	err = json.Unmarshal(rec.Body.Bytes(), &list)
-	assert.NoError(t, err)
-	assert.Len(t, list, 5)
-	assert.True(t, list[3].Permissions.CanDelete)
+	resp, err := h.ListDomains(as("test"), &portalv1.ListDomainsRequest{})
+	require.NoError(t, err)
+	require.Len(t, resp.Domains, 5)
+	assert.True(t, resp.Domains[3].Permissions.CanDelete)
 }
+
 func TestListHandler(t *testing.T) {
+	h, st, _ := setup(t)
+	seed(st)
 
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-	st := store.NewDomainStore(client)
-	h := NewHandler(st, &MockPkiService{}, []string{})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "bar.example.com", Owner: "test", Approved: false})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "foo.example.com", Owner: "test", Approved: true})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "max", Approved: true})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.bar.example.com", Owner: "max", Approved: true})
-	_, _ = st.Create(context.Background(), &ent.Domain{Fqdn: "test.example.com", Owner: "max", Approved: true})
-	req := httptest.NewRequest(http.MethodDelete, "/", nil)
-
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	ctx := e.NewContext(req, rec)
-	ctx.SetRequest(ctx.Request().WithContext(context.WithValue(ctx.Request().Context(), logging.LoggingContextKey, zap.L())))
-	ctx.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	err := h.ListDomains(ctx)
-	assert.NoError(t, err)
-	list := []model.Domain{}
-	err = json.Unmarshal(rec.Body.Bytes(), &list)
-	assert.NoError(t, err)
-	assert.Len(t, list, 2)
+	resp, err := h.ListDomains(as("test"), &portalv1.ListDomainsRequest{})
+	require.NoError(t, err)
+	assert.Len(t, resp.Domains, 2)
 }
 
 func TestCreateDomainsFqdns(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
+	h, _, client := setup(t)
 
-	testcases := []string{"{}", "{fqdn:1}", `{fqdn:"%:"}`}
-	for _, tc := range testcases {
-		t.Run(fmt.Sprintf("TestCreateDomains %s", tc), func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc))
-			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			rec := httptest.NewRecorder()
-			c := e.NewContext(req, rec)
-			c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-			c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-			h := NewHandler(store.NewDomainStore(client), &MockPkiService{}, []string{})
-			resp := h.CreateDomain(c)
-			if assert.Error(t, resp) {
-				assert.Equal(t, http.StatusBadRequest, resp.(*echo.HTTPError).Code)
-			}
+	for _, fqdn := range []string{"", "1", "%:"} {
+		t.Run(fmt.Sprintf("TestCreateDomains %q", fqdn), func(t *testing.T) {
+			_, err := h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: fqdn})
+			assertCode(t, connect.CodeInvalidArgument, err)
 		})
 	}
 	assert.Len(t, client.Domain.Query().AllX(context.Background()), 0)
 }
-func TestCreateDomainsWithToken(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	h := NewHandler(store.NewDomainStore(client), &MockPkiService{}, []string{})
-	resp := h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":1,"fqdn":"example.com","owner":"test","delegations":[],"approved":false,"permissions":{"can_delete":true,"can_approve":false,"can_transfer":false,"can_delegate":false}}
-`, rec.Body.String())
-	}
+func TestCreateDomainsWithToken(t *testing.T) {
+	h, _, _ := setup(t)
+
+	resp, err := h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: "example.com"})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{Id: 1, Fqdn: "example.com", Owner: "test", Permissions: &portalv1.DomainPermissions{CanDelete: true}}, resp.Domain)
 }
 
 func TestCreateDomainsTwice(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
+	h, _, _ := setup(t)
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	h := NewHandler(store.NewDomainStore(client), &MockPkiService{}, []string{})
-	resp := h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-	}
+	_, err := h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: "example.com"})
+	require.NoError(t, err)
 
-	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec = httptest.NewRecorder()
-	c = e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	resp = h.CreateDomain(c)
-	if assert.Error(t, resp) {
-		assert.Equal(t, http.StatusBadRequest, resp.(*echo.HTTPError).Code)
-		assert.Equal(t, "Domain already exists", resp.(*echo.HTTPError).Message)
-	}
+	_, err = h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: "example.com"})
+	assertCode(t, connect.CodeAlreadyExists, err)
+	assert.ErrorContains(t, err, "Domain already exists")
 }
 
 func TestCreateDomainsAutoApproveAdmin(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
+	h, _, _ := setup(t, "test")
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	st := store.NewDomainStore(client)
-	h := NewHandler(st, &MockPkiService{}, []string{"test"})
-	resp := h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":1,"fqdn":"foo.example.com","owner":"test","delegations":[],"approved":true,"permissions":{"can_delete":true,"can_approve":false,"can_transfer":true,"can_delegate":true}}
-`, rec.Body.String())
-	}
+	resp, err := h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: "foo.example.com"})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{Id: 1, Fqdn: "foo.example.com", Owner: "test", Approved: true, Permissions: &portalv1.DomainPermissions{CanDelete: true, CanTransfer: true, CanDelegate: true}}, resp.Domain)
 }
 
 func TestCreateDomainsAutoApprove(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
+	h, st, _ := setup(t)
+	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
+	require.NoError(t, err)
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	st := store.NewDomainStore(client)
-	_, err := st.Create(c.Request().Context(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
-	assert.NoError(t, err)
-	h := NewHandler(st, &MockPkiService{}, []string{})
-	resp := h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":2,"fqdn":"foo.example.com","owner":"test","delegations":[],"approved":true,"permissions":{"can_delete":true,"can_approve":false,"can_transfer":true,"can_delegate":true}}
-`, rec.Body.String())
-	}
+	resp, err := h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: "foo.example.com"})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{Id: 2, Fqdn: "foo.example.com", Owner: "test", Approved: true, Permissions: &portalv1.DomainPermissions{CanDelete: true, CanTransfer: true, CanDelegate: true}}, resp.Domain)
 }
 
 func TestCreateDomainsNoAutoApproveOtherUser(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
+	h, st, _ := setup(t)
+	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
+	require.NoError(t, err)
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-	st := store.NewDomainStore(client)
-	_, err := st.Create(c.Request().Context(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
-	assert.NoError(t, err)
-	h := NewHandler(st, &MockPkiService{}, []string{})
-	resp := h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":2,"fqdn":"foo.example.com","owner":"max","delegations":[],"approved":false,"permissions":{"can_delete":true,"can_approve":false,"can_transfer":false,"can_delegate":false}}
-`, rec.Body.String())
-	}
+	resp, err := h.CreateDomain(as("max"), &portalv1.CreateDomainRequest{Fqdn: "foo.example.com"})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{Id: 2, Fqdn: "foo.example.com", Owner: "max", Permissions: &portalv1.DomainPermissions{CanDelete: true}}, resp.Domain)
 }
 
 func TestCreateDomainsNoAutoApproveOtherUserChild(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-
+	h, st, _ := setup(t)
 	// Prepare root zone
-	st := store.NewDomainStore(client)
 	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-	h := NewHandler(st, &MockPkiService{}, []string{})
-	resp := h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":2,"fqdn":"foo.example.com","owner":"max","delegations":[],"approved":false,"permissions":{"can_delete":true,"can_approve":false,"can_transfer":false,"can_delegate":false}}
-`, rec.Body.String())
-	}
+	resp, err := h.CreateDomain(as("max"), &portalv1.CreateDomainRequest{Fqdn: "foo.example.com"})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{Id: 2, Fqdn: "foo.example.com", Owner: "max", Permissions: &portalv1.DomainPermissions{CanDelete: true}}, resp.Domain)
 
-	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"mail.foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec = httptest.NewRecorder()
-	c = e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	resp = h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":3,"fqdn":"mail.foo.example.com","owner":"test","delegations":[],"approved":true,"permissions":{"can_delete":true,"can_approve":false,"can_transfer":true,"can_delegate":true}}
-`, rec.Body.String())
-	}
+	resp, err = h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: "mail.foo.example.com"})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{Id: 3, Fqdn: "mail.foo.example.com", Owner: "test", Approved: true, Permissions: &portalv1.DomainPermissions{CanDelete: true, CanTransfer: true, CanDelegate: true}}, resp.Domain)
 
-	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"2.mail.foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec = httptest.NewRecorder()
-	c = e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-	resp = h.CreateDomain(c)
-	if assert.NoError(t, resp) {
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":4,"fqdn":"2.mail.foo.example.com","owner":"max","delegations":[],"approved":false,"permissions":{"can_delete":true,"can_approve":false,"can_transfer":false,"can_delegate":false}}
-`, rec.Body.String())
-	}
+	resp, err = h.CreateDomain(as("max"), &portalv1.CreateDomainRequest{Fqdn: "2.mail.foo.example.com"})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{Id: 4, Fqdn: "2.mail.foo.example.com", Owner: "max", Permissions: &portalv1.DomainPermissions{CanDelete: true}}, resp.Domain)
 
-	list, err := st.ListDomains(c.Request().Context(), "test", false, false)
+	list, err := st.ListDomains(context.Background(), "test", false, false)
 	assert.NoError(t, err)
 	assert.Len(t, list, 4)
 	assert.False(t, helper.First(list, func(d *ent.Domain) bool { return d.Fqdn == "foo.example.com" }).Approved)
 	assert.False(t, helper.First(list, func(d *ent.Domain) bool { return d.Fqdn == "2.mail.foo.example.com" }).Approved)
 
-	list, err = st.ListDomains(c.Request().Context(), "max", false, false)
+	list, err = st.ListDomains(context.Background(), "max", false, false)
 	assert.NoError(t, err)
 	assert.Len(t, list, 2)
 	assert.False(t, helper.First(list, func(d *ent.Domain) bool { return d.Fqdn == "foo.example.com" }).Approved)
 	assert.False(t, helper.First(list, func(d *ent.Domain) bool { return d.Fqdn == "2.mail.foo.example.com" }).Approved)
-
 }
 
 func TestApproveDomainsNotAllowed(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-
-	st := store.NewDomainStore(client)
+	h, st, _ := setup(t)
 	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
+	require.NoError(t, err)
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-	assert.NoError(t, err)
-	h := NewHandler(st, &MockPkiService{}, []string{})
-	_ = h.CreateDomain(c)
+	_, _ = h.CreateDomain(as("max"), &portalv1.CreateDomainRequest{Fqdn: "foo.example.com"})
+	_, _ = h.CreateDomain(as("max"), &portalv1.CreateDomainRequest{Fqdn: "2.mail.foo.example.com"})
 
-	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"mail.foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	c = e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-
-	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"2.mail.foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	c = e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-	_ = h.CreateDomain(c)
-
-	for i := 1; i <= 4; i++ {
+	for i := int32(1); i <= 4; i++ {
 		t.Run(fmt.Sprintf("Approve %d", i), func(t *testing.T) {
-			req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(""))
-			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			c = e.NewContext(req, rec)
-			c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-			c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-
-			c.SetPath("/:id")
-			c.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprint(i)}})
-			resp := h.ApproveDomain(c)
-			assert.Error(t, resp)
+			_, err := h.ApproveDomain(as("max"), &portalv1.ApproveDomainRequest{Id: i})
+			assert.Error(t, err)
 		})
 	}
 }
 
 func TestApproveMissingId(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-
-	st := store.NewDomainStore(client)
+	h, st, _ := setup(t)
 	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
-	assert.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(""))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	h := NewHandler(st, &MockPkiService{}, []string{})
-	resp := h.ApproveDomain(c)
-	assert.Error(t, resp)
+	require.NoError(t, err)
+
+	_, err = h.ApproveDomain(as("test"), &portalv1.ApproveDomainRequest{})
+	assertCode(t, connect.CodeNotFound, err)
 }
 
 func TestApproveDomainsAllowed(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-
-	st := store.NewDomainStore(client)
+	h, st, _ := setup(t)
 	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-	h := NewHandler(st, &MockPkiService{}, []string{})
-	_ = h.CreateDomain(c)
-
-	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"mail.foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	c = e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-	_ = h.CreateDomain(c)
-
-	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"fqdn":"2.mail.foo.example.com"}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	c = e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-	_ = h.CreateDomain(c)
+	_, _ = h.CreateDomain(as("max"), &portalv1.CreateDomainRequest{Fqdn: "foo.example.com"})
+	_, _ = h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: "mail.foo.example.com"})
+	_, _ = h.CreateDomain(as("max"), &portalv1.CreateDomainRequest{Fqdn: "2.mail.foo.example.com"})
 
 	t.Run(fmt.Sprintf("Approve %d", 2), func(t *testing.T) {
-		req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(""))
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		c = e.NewContext(req, rec)
-		c.SetPath("/:id")
-		c.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprint(2)}})
-		c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-		c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "test"}})
-		resp := h.ApproveDomain(c)
-		assert.NoError(t, resp)
+		resp, err := h.ApproveDomain(as("test"), &portalv1.ApproveDomainRequest{Id: 2})
+		require.NoError(t, err)
+		assert.True(t, resp.Domain.Approved)
 	})
-
 	t.Run(fmt.Sprintf("Approve %d", 4), func(t *testing.T) {
-		req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(""))
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		c = e.NewContext(req, rec)
-		c.SetPath("/:id")
-		c.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprint(4)}})
-		c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-		c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": "max"}})
-		resp := h.ApproveDomain(c)
-		assert.NoError(t, resp)
+		resp, err := h.ApproveDomain(as("max"), &portalv1.ApproveDomainRequest{Id: 4})
+		require.NoError(t, err)
+		assert.True(t, resp.Domain.Approved)
 	})
-
-}
-
-// newDomainRequest builds a JSON request for the domain with the given id,
-// authenticated as the given e-mail address.
-func newDomainRequest(e *echo.Echo, method, body, email, id string) (*echo.Context, *httptest.ResponseRecorder) {
-	req := httptest.NewRequest(method, "/", strings.NewReader(body))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), logging.LoggingContextKey, zap.L())))
-	c.Set("user", &jwt.Token{Claims: jwt.MapClaims{"email": email}})
-	c.SetPathValues(echo.PathValues{{Name: "id", Value: id}})
-	return c, rec
 }
 
 func TestAddDelegationNormalizesUser(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-	st := store.NewDomainStore(client)
-	h := NewHandler(st, &MockPkiService{}, []string{})
-
+	h, st, _ := setup(t)
 	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// The JWT e-mail is normalized as well, so " Test " is recognized as the owner.
-	c, rec := newDomainRequest(e, http.MethodPost, `{"user":"  Max.Mustermann@HM.EDU "}`, " Test ", "1")
-	if assert.NoError(t, h.AddDelegation(c)) {
-		assert.Equal(t, http.StatusOK, rec.Code)
-		// The ugly linebreak is required for the json comparison
-		assert.Equal(t, `{"id":1,"fqdn":"example.com","owner":"test","delegations":[{"id":1,"user":"max.mustermann@hm.edu"}],"approved":true,"permissions":{"can_delete":false,"can_approve":false,"can_transfer":false,"can_delegate":false}}
-`, rec.Body.String())
-	}
+	resp, err := h.AddDelegation(as(" Test "), &portalv1.AddDelegationRequest{Id: 1, User: "  Max.Mustermann@HM.EDU "})
+	require.NoError(t, err)
+	assertDomain(t, &portalv1.Domain{
+		Id: 1, Fqdn: "example.com", Owner: "test", Approved: true,
+		Delegations: []*portalv1.Delegation{{Id: 1, User: "max.mustermann@hm.edu"}},
+		Permissions: &portalv1.DomainPermissions{},
+	}, resp.Domain)
 
 	// The same address in another spelling is a duplicate.
-	c, _ = newDomainRequest(e, http.MethodPost, `{"user":"max.mustermann@hm.edu"}`, "test", "1")
-	var httpErr *echo.HTTPError
-	if assert.ErrorAs(t, h.AddDelegation(c), &httpErr) {
-		assert.Equal(t, http.StatusBadRequest, httpErr.Code)
-		assert.Equal(t, "Delegation already exists", httpErr.Message)
-	}
+	_, err = h.AddDelegation(as("test"), &portalv1.AddDelegationRequest{Id: 1, User: "max.mustermann@hm.edu"})
+	assertCode(t, connect.CodeAlreadyExists, err)
+	assert.ErrorContains(t, err, "Delegation already exists")
 
 	// Delegating to the owner is rejected regardless of case.
-	c, _ = newDomainRequest(e, http.MethodPost, `{"user":"TEST"}`, "test", "1")
-	if assert.ErrorAs(t, h.AddDelegation(c), &httpErr) {
-		assert.Equal(t, http.StatusBadRequest, httpErr.Code)
-		assert.Equal(t, "Delegation already exists", httpErr.Message)
-	}
+	_, err = h.AddDelegation(as("test"), &portalv1.AddDelegationRequest{Id: 1, User: "TEST"})
+	assertCode(t, connect.CodeAlreadyExists, err)
+	assert.ErrorContains(t, err, "Delegation already exists")
 
 	// Whitespace only is stripped to an empty string and fails validation.
-	c, _ = newDomainRequest(e, http.MethodPost, `{"user":"   "}`, "test", "1")
-	if assert.ErrorAs(t, h.AddDelegation(c), &httpErr) {
-		assert.Equal(t, http.StatusBadRequest, httpErr.Code)
-	}
+	_, err = h.AddDelegation(as("test"), &portalv1.AddDelegationRequest{Id: 1, User: "   "})
+	assertCode(t, connect.CodeInvalidArgument, err)
 
 	// The delegate is found no matter how the identity provider spells the address.
 	domains, err := st.ListDomains(context.Background(), "MAX.Mustermann@hm.edu", true, false)
@@ -625,26 +325,29 @@ func TestAddDelegationNormalizesUser(t *testing.T) {
 	assert.Len(t, domains, 1)
 }
 
-func TestTransferDomainNormalizesOwner(t *testing.T) {
-	e := echo.New()
-	client := enttest.Open(t, "sqlite3", "file:db?mode=memory&cache=shared&_fk=1")
-	defer func(*ent.Client) {
-		_ = client.Close()
-	}(client)
-	database.DB.Internal, _, _ = sqlmock.New()
-	st := store.NewDomainStore(client)
-	h := NewHandler(st, &MockPkiService{}, []string{})
-
+func TestDeleteDelegation(t *testing.T) {
+	h, st, _ := setup(t)
 	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
-	assert.NoError(t, err)
+	require.NoError(t, err)
+	_, err = h.AddDelegation(as("test"), &portalv1.AddDelegationRequest{Id: 1, User: "max"})
+	require.NoError(t, err)
 
-	c, rec := newDomainRequest(e, http.MethodPost, `{"owner":" New.Owner@HM.EDU "}`, "test", "1")
-	if assert.NoError(t, h.TransferDomain(c)) {
-		assert.Equal(t, http.StatusOK, rec.Code)
-		var out model.Domain
-		assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
-		assert.Equal(t, "new.owner@hm.edu", out.Owner)
-	}
+	_, err = h.DeleteDelegation(as("test"), &portalv1.DeleteDelegationRequest{Id: 1, Delegation: 2})
+	assertCode(t, connect.CodeNotFound, err)
+
+	resp, err := h.DeleteDelegation(as("test"), &portalv1.DeleteDelegationRequest{Id: 1, Delegation: 1})
+	require.NoError(t, err)
+	assert.Empty(t, resp.Domain.Delegations)
+}
+
+func TestTransferDomainNormalizesOwner(t *testing.T) {
+	h, st, _ := setup(t)
+	_, err := st.Create(context.Background(), &ent.Domain{Fqdn: "example.com", Owner: "test", Approved: true})
+	require.NoError(t, err)
+
+	resp, err := h.TransferDomain(as("test"), &portalv1.TransferDomainRequest{Id: 1, Owner: " New.Owner@HM.EDU "})
+	require.NoError(t, err)
+	assert.Equal(t, "new.owner@hm.edu", resp.Domain.Owner)
 
 	domains, err := st.ListDomains(context.Background(), "new.owner@hm.edu", true, false)
 	assert.NoError(t, err)

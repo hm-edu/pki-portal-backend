@@ -1,23 +1,19 @@
 package ssl
 
 import (
-	pb "github.com/hm-edu/portal-apis"
-	"github.com/hm-edu/portal-common/model"
+	"github.com/hm-edu/portal-common/portalapisconnect"
 )
 
-// Handler is a wrapper around the domainstore and a validator.
+// Handler implements the SslService of the public API.
 type Handler struct {
-	validator *model.Validator
-	domain    pb.DomainServiceClient
-	ssl       pb.SSLServiceClient
+	domain portalapisconnect.DomainServiceClient
+	ssl    portalapisconnect.SSLServiceClient
 }
 
-// NewHandler generates a new handler for acting on the domain storage.
-func NewHandler(domain pb.DomainServiceClient, ssl pb.SSLServiceClient) *Handler {
-	v := model.NewValidator()
+// NewHandler creates a new handler using the given internal services.
+func NewHandler(domain portalapisconnect.DomainServiceClient, ssl portalapisconnect.SSLServiceClient) *Handler {
 	return &Handler{
-		validator: v,
-		domain:    domain,
-		ssl:       ssl,
+		domain: domain,
+		ssl:    ssl,
 	}
 }

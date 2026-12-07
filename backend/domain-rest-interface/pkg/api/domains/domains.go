@@ -3,66 +3,43 @@ package domains
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"strconv"
 	"strings"
 
+	"connectrpc.com/connect/v2"
 	"github.com/getsentry/sentry-go"
-	sentryecho "github.com/getsentry/sentry-go/echo"
 	"github.com/hm-edu/domain-rest-interface/ent"
 	"github.com/hm-edu/domain-rest-interface/pkg/model"
 	pb "github.com/hm-edu/portal-apis"
 	"github.com/hm-edu/portal-common/auth"
+	portalv1 "github.com/hm-edu/portal-common/gen/portal/v1"
 	"github.com/hm-edu/portal-common/helper"
 	"github.com/hm-edu/portal-common/logging"
 	"golang.org/x/net/publicsuffix"
 
-	"github.com/labstack/echo/v5"
 	"go.uber.org/zap"
 )
 
-// ListDomains godoc
-// @Summary List domains.
-// @Description Lists all domains that are either owned or delegated, or a child of a owned or delegated domain.
-// @Tags Domains
-// @Accept json
-// @Produce json
-// @Router /domains/ [get]
-// @Security API
-// @Success 200 {object} []model.Domain
-// @Response default {object} echo.HTTPError "Error processing the request"
-func (h *Handler) ListDomains(c *echo.Context) error {
-	logger := c.Request().Context().Value(logging.LoggingContextKey).(*zap.Logger)
+// ListDomains lists all domains that are either owned or delegated, or a child
+// of an owned or delegated domain.
+func (h *Handler) ListDomains(ctx context.Context, _ *portalv1.ListDomainsRequest) (*portalv1.ListDomainsResponse, error) {
+	logger := logging.FromContext(ctx)
 
-	span := sentryecho.GetSpanFromContext(c)
-	ctx := c.Request().Context()
-	if span != nil {
-		ctx = span.Context()
-	}
-	hub := sentryecho.GetHubFromContext(c)
-	if hub == nil {
-		hub = sentry.CurrentHub().Clone()
-	}
-
-	user, err := userFromRequest(c)
+	user, err := userFromContext(ctx)
 	if err != nil {
 		logger.Error("Failed to get user from request", zap.Error(err))
-		return &echo.HTTPError{Code: http.StatusBadRequest, Message: "Invalid Request"}
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
-	hub.ConfigureScope(func(scope *sentry.Scope) {
-		scope.SetUser(sentry.User{Email: user})
-	})
 
 	domains, err := h.enumerateDomains(ctx, user, logger)
 	if err != nil {
 		logger.Error("Listing domains failed", zap.Error(err))
-		return echo.NewHTTPError(http.StatusInternalServerError, "Error while listing domains").Wrap(err)
+		return nil, connect.NewError(connect.CodeInternal, "Error while listing domains").WithCause(err)
 	}
 	logger.Debug("Listing domains", zap.Int("count", len(domains)), zap.Any("domains", domains))
-	return c.JSON(http.StatusOK, domains)
+	return &portalv1.ListDomainsResponse{Domains: domains}, nil
 }
 
-func (h *Handler) enumerateDomains(ctx context.Context, user string, logger *zap.Logger) ([]*model.Domain, error) {
+func (h *Handler) enumerateDomains(ctx context.Context, user string, logger *zap.Logger) ([]*portalv1.Domain, error) {
 
 	admin := helper.Contains(h.admins, user)
 
@@ -77,7 +54,7 @@ func (h *Handler) enumerateDomains(ctx context.Context, user string, logger *zap
 		logger.Error("Listing domains failed", zap.Error(err))
 		return nil, err
 	}
-	results := []*model.Domain{}
+	results := []*portalv1.Domain{}
 
 	filtered := helper.Where(approvedDomains, func(t *ent.Domain) bool { return t.Approved })
 
@@ -110,14 +87,14 @@ func (h *Handler) enumerateDomains(ctx context.Context, user string, logger *zap
 		} else {
 			// There is no upper domain for this user -> Prevent deletion (if not admin and not tld+1)
 			if item.Permissions.CanDelete && item.Approved || !admin {
-				if domain, err := publicsuffix.EffectiveTLDPlusOne(item.FQDN); err == nil && domain != item.FQDN {
+				if domain, err := publicsuffix.EffectiveTLDPlusOne(item.Fqdn); err == nil && domain != item.Fqdn {
 					item.Permissions.CanDelete = false
 				}
 			}
 		}
 		if item.Permissions.CanDelete {
 			matchingCerts := helper.Where(certificates.Items, func(t *pb.SslCertificateDetails) bool {
-				return t.Status != "Revoked" && t.Status != "Expired" && helper.Contains(t.SubjectAlternativeNames, item.FQDN) && t.Ca != "sectigo"
+				return t.Status != "Revoked" && t.Status != "Expired" && helper.Contains(t.SubjectAlternativeNames, item.Fqdn) && t.Ca != "sectigo"
 			})
 			if len(matchingCerts) > 0 {
 				for _, cert := range matchingCerts {
@@ -137,66 +114,46 @@ func (h *Handler) enumerateDomains(ctx context.Context, user string, logger *zap
 				}
 			}
 		}
-		results = append(results, &item)
+		results = append(results, item)
 	}
 	return results, nil
 }
 
-// CreateDomain godoc
-// @Summary Create a domain.
-// @Description Creates a new domain if the FQDN is not already taken. Approvement is automatically done, in case the user owns a upper zone or a upper zone was already delegated to him.
-// @Tags Domains
-// @Accept json
-// @Produce json
-// @Router /domains/ [post]
-// @Param domain body model.DomainRequest true "The Domain to create"
-// @Security API
-// @Success 201 {object} model.Domain
-// @Response default {object} echo.HTTPError "Error processing the request"
-func (h *Handler) CreateDomain(c *echo.Context) error {
-	logger := c.Request().Context().Value(logging.LoggingContextKey).(*zap.Logger)
+// CreateDomain creates a new domain if the FQDN is not already taken. The
+// domain is approved automatically in case the user owns an upper zone or an
+// upper zone was already delegated to the user.
+func (h *Handler) CreateDomain(ctx context.Context, req *portalv1.CreateDomainRequest) (*portalv1.CreateDomainResponse, error) {
+	logger := logging.FromContext(ctx)
 
-	span := sentryecho.GetSpanFromContext(c)
-	ctx := c.Request().Context()
-	if span != nil {
-		ctx = span.Context()
-	}
-	hub := sentryecho.GetHubFromContext(c)
-	if hub == nil {
-		hub = sentry.CurrentHub().Clone()
-	}
-
-	user, err := userFromRequest(c)
+	user, err := userFromContext(ctx)
 	if err != nil {
 		logger.Error("Failed to get user from request", zap.Error(err))
-		return echo.NewHTTPError(http.StatusBadRequest, "Invalid Request").Wrap(err)
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
-	hub.ConfigureScope(func(scope *sentry.Scope) {
-		scope.SetUser(sentry.User{Email: user})
-	})
 
-	req := &model.DomainRequest{}
-	if err := req.Bind(c, h.validator); err != nil {
-		logger.Error("Binding request failed", zap.Error(err))
-		return echo.NewHTTPError(http.StatusBadRequest, "Invalid Request").Wrap(err)
+	if err := h.validator.Validate(&struct {
+		FQDN string `validate:"required,fqdn"`
+	}{FQDN: req.GetFqdn()}); err != nil {
+		logger.Error("Validating request failed", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
-	logger = logger.With(zap.String("fqdn", req.FQDN))
+	logger = logger.With(zap.String("fqdn", req.GetFqdn()))
 
 	allDomains, err := h.domainStore.ListAllDomains(ctx, false)
 	if err != nil {
 		logger.Error("Listing domains failed", zap.Error(err))
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to list domains").Wrap(err)
+		return nil, connect.NewError(connect.CodeInternal, "Failed to list domains").WithCause(err)
 	}
-	if helper.Contains(allDomains, req.FQDN) {
-		logger.Error("Domain already exists", zap.String("fqdn", req.FQDN))
-		return &echo.HTTPError{Code: http.StatusBadRequest, Message: "Domain already exists"}
+	if helper.Contains(allDomains, req.GetFqdn()) {
+		logger.Error("Domain already exists", zap.String("fqdn", req.GetFqdn()))
+		return nil, connect.NewError(connect.CodeAlreadyExists, "Domain already exists")
 	}
 
-	domain := ent.Domain{Owner: user, Fqdn: req.FQDN}
+	domain := ent.Domain{Owner: user, Fqdn: req.GetFqdn()}
 
 	domains, err := h.domainStore.ListDomains(ctx, user, true, false)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "Invalid Request").Wrap(err)
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
 
 	if helper.Any(domains, func(i *ent.Domain) bool { return i.Approved && strings.HasSuffix(domain.Fqdn, "."+i.Fqdn) }) || helper.Contains(h.admins, user) {
@@ -206,7 +163,7 @@ func (h *Handler) CreateDomain(c *echo.Context) error {
 	logger.Info("Creating domain", zap.Bool("approved", domain.Approved), zap.String("owner", domain.Owner))
 	created, err := h.domainStore.Create(ctx, &domain)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "Invalid Request").Wrap(err)
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
 	item := model.DomainToOutput(created)
 	item.Permissions.CanDelete = true
@@ -215,254 +172,169 @@ func (h *Handler) CreateDomain(c *echo.Context) error {
 		item.Permissions.CanDelegate = true
 	}
 
-	return c.JSON(http.StatusCreated, item)
+	return &portalv1.CreateDomainResponse{Domain: item}, nil
 }
 
-// DeleteDomain godoc
-// @Summary Delete a domain
-// @Description Deletes a domain. Existing certificates are not are not longer accessible.
-// @Tags Domains
-// @Accept json
-// @Produce json
-// @Router /domains/{id} [delete]
-// @Param id path int true "Domain ID"
-// @Security API
-// @Success 204
-// @Response default {object} echo.HTTPError "Error processing the request"
-func (h *Handler) DeleteDomain(c *echo.Context) error {
-	logger := c.Request().Context().Value(logging.LoggingContextKey).(*zap.Logger)
+// DeleteDomain deletes a domain. The certificates of the domain are revoked
+// and are no longer accessible.
+func (h *Handler) DeleteDomain(ctx context.Context, req *portalv1.DeleteDomainRequest) (*portalv1.DeleteDomainResponse, error) {
+	logger := logging.FromContext(ctx)
 
-	span := sentryecho.GetSpanFromContext(c)
-	ctx := c.Request().Context()
-	if span != nil {
-		ctx = span.Context()
-	}
-
-	item, err := h.evaluatePermission(ctx, c, logger, func(d *model.Domain) bool { return d.Permissions.CanDelete })
+	item, err := h.evaluatePermission(ctx, req.GetId(), logger, func(d *portalv1.Domain) bool { return d.Permissions.CanDelete })
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if item.Approved {
-		_, err := h.pkiService.RevokeCertificate(ctx, &pb.RevokeSslRequest{Identifier: &pb.RevokeSslRequest_CommonName{CommonName: item.FQDN}, Reason: fmt.Sprintf("Domain '%s' deleted in PKI-Portal", item.FQDN)})
+		_, err := h.pkiService.RevokeCertificate(ctx, &pb.RevokeSslRequest{Identifier: &pb.RevokeSslRequest_CommonName{CommonName: item.Fqdn}, Reason: fmt.Sprintf("Domain '%s' deleted in PKI-Portal", item.Fqdn)})
 		if err != nil {
 			logger.Error("Failed to revoke certificate", zap.Error(err))
-			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to revoke certificate").Wrap(err)
+			return nil, connect.NewError(connect.CodeInternal, "Failed to revoke certificate").WithCause(err)
 		}
 	}
 
-	logger.Info("Deleting domain", zap.String("fqdn", item.FQDN))
-	if err := h.domainStore.Delete(ctx, item.ID); err != nil {
+	logger.Info("Deleting domain", zap.String("fqdn", item.Fqdn))
+	if err := h.domainStore.Delete(ctx, int(item.Id)); err != nil {
 		logger.Error("Deleting domain failed", zap.Error(err))
-		return &echo.HTTPError{Code: http.StatusBadRequest, Message: "Error while deleting domains"}
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Error while deleting domains").WithCause(err)
 	}
-	return c.NoContent(http.StatusNoContent)
+	return &portalv1.DeleteDomainResponse{}, nil
 }
 
-func (h *Handler) evaluatePermission(ctx context.Context, c *echo.Context, logger *zap.Logger, predicate func(*model.Domain) bool) (*model.Domain, error) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		logger.Error("Invalid domain id", zap.Error(err))
-		return nil, &echo.HTTPError{Code: http.StatusBadRequest, Message: "Invalid domain ID"}
-	}
-	hub := sentryecho.GetHubFromContext(c)
-	if hub == nil {
-		hub = sentry.CurrentHub().Clone()
-	}
-	user, err := userFromRequest(c)
+// evaluatePermission looks up the domain with the given ID in the domains of
+// the user and checks whether the requested operation is permitted.
+func (h *Handler) evaluatePermission(ctx context.Context, id int32, logger *zap.Logger, predicate func(*portalv1.Domain) bool) (*portalv1.Domain, error) {
+	user, err := userFromContext(ctx)
 	if err != nil {
 		logger.Error("Failed to get user from request", zap.Error(err))
-		return nil, &echo.HTTPError{Code: http.StatusBadRequest, Message: "Invalid Request"}
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
-	hub.ConfigureScope(func(scope *sentry.Scope) {
-		scope.SetUser(sentry.User{Email: user})
-	})
-	logger = logger.With(zap.Int("domain_id", id))
+	logger = logger.With(zap.Int32("domain_id", id))
 	domains, err := h.enumerateDomains(ctx, user, logger)
 	if err != nil {
-		return nil, &echo.HTTPError{Code: http.StatusInternalServerError, Message: "Error listing domains"}
+		return nil, connect.NewError(connect.CodeInternal, "Error listing domains").WithCause(err)
 	}
 
-	item := helper.First(domains, func(i *model.Domain) bool { return i.ID == id })
+	item := helper.First(domains, func(i *portalv1.Domain) bool { return i.Id == id })
 	if item == nil {
-		return nil, &echo.HTTPError{Code: http.StatusNotFound, Message: "Domain not found"}
+		return nil, connect.NewError(connect.CodeNotFound, "Domain not found")
 	}
 	if !predicate(item) {
-		return nil, &echo.HTTPError{Code: http.StatusForbidden, Message: "Operation not allowed"}
+		return nil, connect.NewError(connect.CodePermissionDenied, "Operation not allowed")
 	}
 	return item, nil
 }
 
-// ApproveDomain godoc
-// @Summary Approve domain request
-// @Description Approves an outstanding domain request
-// @Tags Domains
-// @Accept json
-// @Produce json
-// @Router /domains/{id}/approve [post]
-// @Param id path int true "Domain ID"
-// @Security API
-// @Success 200 {object} model.Domain The updated domain
-// @Response default {object} echo.HTTPError "Error processing the request"
-func (h *Handler) ApproveDomain(c *echo.Context) error {
-	logger := c.Request().Context().Value(logging.LoggingContextKey).(*zap.Logger)
+// ApproveDomain approves an outstanding domain request.
+func (h *Handler) ApproveDomain(ctx context.Context, req *portalv1.ApproveDomainRequest) (*portalv1.ApproveDomainResponse, error) {
+	logger := logging.FromContext(ctx)
 
-	span := sentryecho.GetSpanFromContext(c)
-	ctx := c.Request().Context()
-	if span != nil {
-		ctx = span.Context()
-	}
-	item, err := h.evaluatePermission(ctx, c, logger, func(d *model.Domain) bool { return d.Permissions.CanApprove })
+	item, err := h.evaluatePermission(ctx, req.GetId(), logger, func(d *portalv1.Domain) bool { return d.Permissions.CanApprove })
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	logger.Info("Approving domain", zap.String("fqdn", item.FQDN))
-	updated, err := h.domainStore.Approve(ctx, item.ID)
+	logger.Info("Approving domain", zap.String("fqdn", item.Fqdn))
+	updated, err := h.domainStore.Approve(ctx, int(item.Id))
 	if err != nil {
 		logger.Error("Approving domain failed", zap.Error(err))
-		return &echo.HTTPError{Code: http.StatusInternalServerError, Message: "Error while approving domain"}
+		return nil, connect.NewError(connect.CodeInternal, "Error while approving domain").WithCause(err)
 	}
 
-	return c.JSON(http.StatusOK, model.DomainToOutput(updated))
+	return &portalv1.ApproveDomainResponse{Domain: model.DomainToOutput(updated)}, nil
 }
 
-// TransferDomain godoc
-// @Summary Transfer domain
-// @Description Transfers a domain to a new owner. Transferring is only possible if you are either the owner of the domain itself or responsible for one of the parent zones.
-// @Tags Domains
-// @Accept json
-// @Produce json
-// @Router /domains/{id}/transfer [post]
-// @Param domain body model.TransferRequest true "The Domain to transfer"
-// @Param id path int true "Domain ID"
-// @Security API
-// @Success 200 {object} model.Domain The updated domain
-// @Response default {object} echo.HTTPError "Error processing the request"
-func (h *Handler) TransferDomain(c *echo.Context) error {
-	logger := c.Request().Context().Value(logging.LoggingContextKey).(*zap.Logger)
+// TransferDomain transfers a domain to a new owner. Transferring is only
+// possible if the user is either the owner of the domain itself or responsible
+// for one of the parent zones.
+func (h *Handler) TransferDomain(ctx context.Context, req *portalv1.TransferDomainRequest) (*portalv1.TransferDomainResponse, error) {
+	logger := logging.FromContext(ctx)
 
-	span := sentryecho.GetSpanFromContext(c)
-	ctx := c.Request().Context()
-	if span != nil {
-		ctx = span.Context()
-	}
-	req := &model.TransferRequest{}
-	if err := req.Bind(c, h.validator); err != nil {
-		return &echo.HTTPError{Code: http.StatusBadRequest}
+	owner := model.NormalizeUser(req.GetOwner())
+	if owner == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request")
 	}
 
-	item, err := h.evaluatePermission(ctx, c, logger, func(d *model.Domain) bool { return d.Permissions.CanTransfer })
+	item, err := h.evaluatePermission(ctx, req.GetId(), logger, func(d *portalv1.Domain) bool { return d.Permissions.CanTransfer })
 	if err != nil {
-		return err
+		return nil, err
 	}
-	logger.Info("Transferring domain", zap.String("fqdn", item.FQDN), zap.String("owner", req.Owner))
+	logger.Info("Transferring domain", zap.String("fqdn", item.Fqdn), zap.String("owner", owner))
 
-	updated, err := h.domainStore.Owner(ctx, item.ID, req.Owner)
+	updated, err := h.domainStore.Owner(ctx, int(item.Id), owner)
 	if err != nil {
 		logger.Error("Transferring domain failed", zap.Error(err))
-		return &echo.HTTPError{Code: http.StatusBadRequest}
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Transferring domain failed").WithCause(err)
 	}
 
-	return c.JSON(http.StatusOK, model.DomainToOutput(updated))
+	return &portalv1.TransferDomainResponse{Domain: model.DomainToOutput(updated)}, nil
 }
 
-// DeleteDelegation godoc
-// @Summary Delete delegation.
-// @Description Deletes an existing delegation.
-// @Tags Domains
-// @Accept json
-// @Produce json
-// @Router /domains/{id}/delegation/{delegation} [delete]
-// @Param id path int true "Domain ID"
-// @Param delegation path int true "Delegation ID"
-// @Security API
-// @Success 200 {object} model.Domain The updated domain
-// @Response default {object} echo.HTTPError "Error processing the request"
-func (h *Handler) DeleteDelegation(c *echo.Context) error {
-	logger := c.Request().Context().Value(logging.LoggingContextKey).(*zap.Logger)
+// DeleteDelegation deletes an existing delegation.
+func (h *Handler) DeleteDelegation(ctx context.Context, req *portalv1.DeleteDelegationRequest) (*portalv1.DeleteDelegationResponse, error) {
+	logger := logging.FromContext(ctx)
 
-	span := sentryecho.GetSpanFromContext(c)
-	ctx := c.Request().Context()
-	if span != nil {
-		ctx = span.Context()
-	}
-	item, err := h.evaluatePermission(ctx, c, logger, func(d *model.Domain) bool { return d.Permissions.CanDelegate })
+	item, err := h.evaluatePermission(ctx, req.GetId(), logger, func(d *portalv1.Domain) bool { return d.Permissions.CanDelegate })
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	delegationID, err := strconv.Atoi(c.Param("delegation"))
-	if err != nil {
-		return &echo.HTTPError{Code: http.StatusBadRequest}
-	}
-	logger.Info("Deleting delegation", zap.Int("domain", item.ID), zap.Int("delegation", delegationID), zap.Any("domain", item))
-
-	delegation := helper.First(item.Delegations, func(t *model.Delegation) bool { return delegationID == t.ID })
+	delegationID := req.GetDelegation()
+	delegation := helper.First(item.Delegations, func(t *portalv1.Delegation) bool { return delegationID == t.Id })
 	if delegation == nil {
-		logger.Error("Delegation not found", zap.Error(err))
-		return &echo.HTTPError{Code: http.StatusNotFound, Message: "Delegation not found"}
+		logger.Error("Delegation not found", zap.Int32("delegation", delegationID))
+		return nil, connect.NewError(connect.CodeNotFound, "Delegation not found")
 	}
-	logger.Info("Deleting delegation", zap.String("fqdn", item.FQDN), zap.Int("delegation", delegationID), zap.String("owner", delegation.User))
-	updated, err := h.domainStore.DeleteDelegation(ctx, item.ID, delegationID)
+	logger.Info("Deleting delegation", zap.String("fqdn", item.Fqdn), zap.Int32("delegation", delegationID), zap.String("owner", delegation.User))
+	updated, err := h.domainStore.DeleteDelegation(ctx, int(item.Id), int(delegationID))
 	if err != nil {
 		logger.Error("Deleting delegation failed", zap.Error(err))
-		return &echo.HTTPError{Code: http.StatusNotFound, Message: "Deleting delegation failed"}
+		return nil, connect.NewError(connect.CodeNotFound, "Deleting delegation failed").WithCause(err)
 	}
 
-	return c.JSON(http.StatusOK, model.DomainToOutput(updated))
+	return &portalv1.DeleteDelegationResponse{Domain: model.DomainToOutput(updated)}, nil
 }
 
-// AddDelegation godoc
-// @Summary Add delegation.
-// @Description Adds a new delegation to an existing domain.
-// @Tags Domains
-// @Accept json
-// @Produce json
-// @Router /domains/{id}/delegation [post]
-// @Param delegation body model.DelegationRequest true "The Delegation to add"
-// @Param id path int true "Domain ID"
-// @Security API
-// @Success 200 {object} model.Domain The updated domain
-// @Response default {object} echo.HTTPError "Error processing the request"
-func (h *Handler) AddDelegation(c *echo.Context) error {
-	logger := c.Request().Context().Value(logging.LoggingContextKey).(*zap.Logger)
+// AddDelegation adds a new delegation to an existing domain.
+func (h *Handler) AddDelegation(ctx context.Context, req *portalv1.AddDelegationRequest) (*portalv1.AddDelegationResponse, error) {
+	logger := logging.FromContext(ctx)
 
-	span := sentryecho.GetSpanFromContext(c)
-	ctx := c.Request().Context()
-	if span != nil {
-		ctx = span.Context()
+	delegate := model.NormalizeUser(req.GetUser())
+	if delegate == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request")
 	}
-	req := &model.DelegationRequest{}
-	if err := req.Bind(c, h.validator); err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "Invalid Request").Wrap(err)
-	}
-	item, err := h.evaluatePermission(ctx, c, logger, func(d *model.Domain) bool { return d.Permissions.CanDelegate })
+	item, err := h.evaluatePermission(ctx, req.GetId(), logger, func(d *portalv1.Domain) bool { return d.Permissions.CanDelegate })
 	if err != nil {
-		return err
+		return nil, err
 	}
-	exists := helper.Any(item.Delegations, func(t *model.Delegation) bool { return strings.EqualFold(t.User, req.User) })
-	if exists || strings.EqualFold(item.Owner, req.User) {
-		logger.Error("Delegation already exists", zap.String("fqdn", item.FQDN), zap.String("owner", req.User))
-		return &echo.HTTPError{Code: http.StatusBadRequest, Message: "Delegation already exists"}
+	exists := helper.Any(item.Delegations, func(t *portalv1.Delegation) bool { return strings.EqualFold(t.User, delegate) })
+	if exists || strings.EqualFold(item.Owner, delegate) {
+		logger.Error("Delegation already exists", zap.String("fqdn", item.Fqdn), zap.String("owner", delegate))
+		return nil, connect.NewError(connect.CodeAlreadyExists, "Delegation already exists")
 	}
-	logger.Info("Adding delegation", zap.String("fqdn", item.FQDN), zap.String("owner", req.User))
-	updated, err := h.domainStore.AddDelegation(ctx, item.ID, req.User)
+	logger.Info("Adding delegation", zap.String("fqdn", item.Fqdn), zap.String("owner", delegate))
+	updated, err := h.domainStore.AddDelegation(ctx, int(item.Id), delegate)
 	if err != nil {
 		logger.Error("Adding delegation failed", zap.Error(err))
-
-		return &echo.HTTPError{Code: http.StatusNotFound, Message: "Adding delegation failed"}
+		return nil, connect.NewError(connect.CodeNotFound, "Adding delegation failed").WithCause(err)
 	}
 
-	return c.JSON(http.StatusOK, model.DomainToOutput(updated))
+	return &portalv1.AddDelegationResponse{Domain: model.DomainToOutput(updated)}, nil
 }
 
-// userFromRequest extracts the user from the request's JWT and normalizes it, so
-// that it can be compared with stored owners and delegations.
-func userFromRequest(c *echo.Context) (string, error) {
-	user, err := auth.UserFromRequest(c)
+// userFromContext extracts the user from the token of the call and normalizes
+// it, so that it can be compared with stored owners and delegations. The user
+// is also attached to the Sentry scope of the call.
+func userFromContext(ctx context.Context) (string, error) {
+	user, err := auth.UserFromContext(ctx)
 	if err != nil {
 		return "", err
 	}
-	return model.NormalizeUser(user), nil
+	user = model.NormalizeUser(user)
+	if hub := sentry.GetHubFromContext(ctx); hub != nil {
+		hub.ConfigureScope(func(scope *sentry.Scope) {
+			scope.SetUser(sentry.User{Email: user})
+		})
+	}
+	return user, nil
 }

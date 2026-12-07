@@ -6,17 +6,16 @@ import (
 
 	"github.com/hm-edu/domain-rest-interface/pkg/api"
 	"github.com/hm-edu/domain-rest-interface/pkg/database"
-	"github.com/hm-edu/domain-rest-interface/pkg/grpc"
 	"github.com/hm-edu/domain-rest-interface/pkg/model"
+	"github.com/hm-edu/domain-rest-interface/pkg/rpc"
 	"github.com/hm-edu/domain-rest-interface/pkg/store"
-	pb "github.com/hm-edu/portal-apis"
 	commonApi "github.com/hm-edu/portal-common/api"
-	commonInterceptor "github.com/hm-edu/portal-common/interceptor"
+	"github.com/hm-edu/portal-common/portalapisconnect"
+	commonRpc "github.com/hm-edu/portal-common/rpc"
 	"github.com/hm-edu/portal-common/signals"
 	"github.com/hm-edu/portal-common/tracing"
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
-	googleGrpc "google.golang.org/grpc"
 )
 
 // runCmd represents the run command
@@ -29,7 +28,7 @@ var runCmd = &cobra.Command{
 		logger, deferFunc, viper := commonApi.PrepareEnv(cmd)
 		defer deferFunc(logger)
 
-		var grpcCfg grpc.Config
+		var grpcCfg rpc.Config
 		if err := viper.Unmarshal(&grpcCfg); err != nil {
 			logger.Panic("config unmarshal failed", zap.Error(err))
 		}
@@ -66,33 +65,20 @@ var runCmd = &cobra.Command{
 
 		logger.Info("Starting server with admins", zap.Strings("admins", admins))
 
-		// start gRPC server
+		// start RPC server
 		if grpcCfg.Port > 0 {
-			grpcSrv, _ := grpc.NewServer(&grpcCfg, logger, store, admins)
+			grpcSrv := rpc.NewServer(&grpcCfg, logger, store, admins)
 			go grpcSrv.ListenAndServe(stopCh)
 		}
 
-		client, err := sslClient(viper.GetString("ssl_service"), grpcCfg.SentryDSN)
-		if err != nil {
-			logger.Fatal("Error connecting to ssl service", zap.Error(err))
-		}
+		client := portalapisconnect.NewSSLServiceClient(
+			commonRpc.NewClient(viper.GetString("ssl_service"), commonRpc.SentryClientInterceptors(grpcCfg.SentryDSN)...),
+		)
 
 		// start HTTP server
 		srv := api.NewServer(logger, &srvCfg, store, client, admins)
 		srv.ListenAndServe(stopCh)
 	},
-}
-
-func sslClient(host string, sentryDSN string) (pb.SSLServiceClient, error) {
-	var interceptor []googleGrpc.UnaryClientInterceptor
-	if sentryDSN != "" {
-		interceptor = append(interceptor, commonInterceptor.UnaryClientInterceptor())
-	}
-	conn, err := commonApi.ConnectGRPC(host, googleGrpc.WithChainUnaryInterceptor(interceptor...))
-	if err != nil {
-		return nil, err
-	}
-	return pb.NewSSLServiceClient(conn), nil
 }
 
 func init() {

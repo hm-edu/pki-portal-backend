@@ -3,7 +3,7 @@ package cmd
 import (
 	"context"
 
-	"github.com/hm-edu/dns-service/pkg/grpc"
+	"github.com/hm-edu/dns-service/pkg/rpc"
 	"github.com/hm-edu/portal-common/api"
 	"github.com/hm-edu/portal-common/signals"
 	"github.com/hm-edu/portal-common/tracing"
@@ -13,10 +13,10 @@ import (
 
 var stopCh = signals.SetupSignalHandler()
 
-func prepare(cmd *cobra.Command, _ []string) (grpc.Config, *zap.Logger, func()) {
+func prepare(cmd *cobra.Command, _ []string) (rpc.Config, *zap.Logger, func()) {
 	logger, deferLoggerFunc, viper := api.PrepareEnv(cmd)
 
-	var grpcCfg grpc.Config
+	var grpcCfg rpc.Config
 	if err := viper.Unmarshal(&grpcCfg); err != nil {
 		logger.Panic("config unmarshal failed", zap.Error(err))
 	}

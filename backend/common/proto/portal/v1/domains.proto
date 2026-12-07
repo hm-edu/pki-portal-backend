@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+package portal.v1;
+
+option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
+
+// DomainsService manages the domains of the logged in user. It requires the
+// scope "Domains".
+service DomainsService {
+  // Lists all domains that are either owned or delegated, or a child of an
+  // owned or delegated domain.
+  rpc ListDomains(ListDomainsRequest) returns (ListDomainsResponse);
+  // Creates a new domain if the FQDN is not already taken. The domain is
+  // approved automatically in case the user owns an upper zone or an upper
+  // zone was delegated to the user.
+  rpc CreateDomain(CreateDomainRequest) returns (CreateDomainResponse);
+  // Deletes a domain. The certificates of the domain are revoked.
+  rpc DeleteDomain(DeleteDomainRequest) returns (DeleteDomainResponse);
+  // Approves an outstanding domain request.
+  rpc ApproveDomain(ApproveDomainRequest) returns (ApproveDomainResponse);
+  // Transfers a domain to a new owner. Transferring is only possible for the
+  // owner of the domain itself or of one of the parent zones.
+  rpc TransferDomain(TransferDomainRequest) returns (TransferDomainResponse);
+  // Adds a new delegation to an existing domain.
+  rpc AddDelegation(AddDelegationRequest) returns (AddDelegationResponse);
+  // Deletes an existing delegation.
+  rpc DeleteDelegation(DeleteDelegationRequest) returns (DeleteDelegationResponse);
+}
+
+message Domain {
+  int32 id = 1;
+  string fqdn = 2;
+  string owner = 3;
+  repeated Delegation delegations = 4;
+  bool approved = 5;
+  DomainPermissions permissions = 6;
+}
+
+// Delegation of a domain to a user.
+message Delegation {
+  int32 id = 1;
+  string user = 2;
+}
+
+// DomainPermissions holds the operations the logged in user may perform on a
+// domain.
+message DomainPermissions {
+  bool can_delete = 1;
+  bool can_approve = 2;
+  bool can_transfer = 3;
+  bool can_delegate = 4;
+}
+
+message ListDomainsRequest {}
+
+message ListDomainsResponse {
+  repeated Domain domains = 1;
+}
+
+message CreateDomainRequest {
+  string fqdn = 1;
+}
+
+message CreateDomainResponse {
+  Domain domain = 1;
+}
+
+message DeleteDomainRequest {
+  int32 id = 1;
+}
+
+message DeleteDomainResponse {}
+
+message ApproveDomainRequest {
+  int32 id = 1;
+}
+
+message ApproveDomainResponse {
+  Domain domain = 1;
+}
+
+message TransferDomainRequest {
+  int32 id = 1;
+  // The new owner of the domain.
+  string owner = 2;
+}
+
+message TransferDomainResponse {
+  Domain domain = 1;
+}
+
+message AddDelegationRequest {
+  // The ID of the domain.
+  int32 id = 1;
+  string user = 2;
+}
+
+message AddDelegationResponse {
+  Domain domain = 1;
+}
+
+message DeleteDelegationRequest {
+  // The ID of the domain.
+  int32 id = 1;
+  // The ID of the delegation.
+  int32 delegation = 2;
+}
+
+message DeleteDelegationResponse {
+  Domain domain = 1;
+}

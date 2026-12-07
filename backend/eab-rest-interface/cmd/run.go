@@ -5,7 +5,7 @@ import (
 
 	"github.com/hm-edu/eab-rest-interface/pkg/api"
 	"github.com/hm-edu/eab-rest-interface/pkg/database"
-	"github.com/hm-edu/eab-rest-interface/pkg/grpc"
+	"github.com/hm-edu/eab-rest-interface/pkg/rpc"
 	commonApi "github.com/hm-edu/portal-common/api"
 	"github.com/hm-edu/portal-common/signals"
 	"github.com/hm-edu/portal-common/tracing"
@@ -23,7 +23,7 @@ var runCmd = &cobra.Command{
 		logger, deferFunc, viper := commonApi.PrepareEnv(cmd)
 		defer deferFunc(logger)
 
-		var grpcCfg grpc.Config
+		var grpcCfg rpc.Config
 		if err := viper.Unmarshal(&grpcCfg); err != nil {
 			logger.Panic("config unmarshal failed", zap.Error(err))
 		}
@@ -46,9 +46,9 @@ var runCmd = &cobra.Command{
 
 		stopCh := signals.SetupSignalHandler()
 		prov := viper.GetString("provisioner_id")
-		// start gRPC server
+		// start RPC server
 		if grpcCfg.Port > 0 {
-			grpcSrv, _ := grpc.NewServer(&grpcCfg, logger, prov)
+			grpcSrv := rpc.NewServer(&grpcCfg, logger, prov)
 			go grpcSrv.ListenAndServe(stopCh)
 		}
 

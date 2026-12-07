@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"github.com/hm-edu/dns-service/pkg/core"
-	"github.com/hm-edu/dns-service/pkg/grpc"
+	"github.com/hm-edu/dns-service/pkg/rpc"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"go.uber.org/zap"
@@ -19,9 +19,9 @@ var mwnCmd = &cobra.Command{
 			logger.Panic("config unmarshal failed", zap.Error(err))
 		}
 		provider := core.NewMwnProvider(logger, cfg)
-		// start gRPC server
+		// start RPC server
 		if grpcCfg.Port > 0 {
-			grpcSrv, _ := grpc.NewServer(&grpcCfg, logger, provider)
+			grpcSrv := rpc.NewServer(&grpcCfg, logger, provider)
 			grpcSrv.ListenAndServe(stopCh)
 		}
 	},

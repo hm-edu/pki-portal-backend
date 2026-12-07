@@ -1,10 +1,12 @@
 package model
 
 import (
+	"context"
+	"errors"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/labstack/echo/v5"
+	"github.com/hm-edu/portal-common/auth"
 )
 
 // User contains the basic user data provided using OIDC/OAuth2 Access Tokens
@@ -18,37 +20,41 @@ type User struct {
 	Student               bool
 }
 
-// Bind binds an incoming echo request to the the User and perfoms a validation
-func (r *User) Bind(c *echo.Context, v *Validator) error {
-	token := c.Get("user").(*jwt.Token)
-	claims := token.Claims.(jwt.MapClaims)
+// UserFromContext builds the User from the claims of the authenticated user
+// and performs a validation.
+func UserFromContext(ctx context.Context, v *Validator) (*User, error) {
+	claims, ok := auth.ClaimsFromContext(ctx)
+	if !ok {
+		return nil, errors.New("unable to extract user from request")
+	}
+	return UserFromClaims(claims, v)
+}
 
-	r.FirstName = claims["given_name"].(string)
-	r.LastName = claims["family_name"].(string)
-	r.CommonName = claims["name"].(string)
-	r.Email = claims["email"].(string)
-	if claim, ok := claims["additional_smime_emails"].([]interface{}); ok {
+// UserFromClaims builds the User from the claims of an access token and
+// performs a validation.
+func UserFromClaims(claims jwt.MapClaims, v *Validator) (*User, error) {
+	r := &User{}
+	r.FirstName, _ = claims["given_name"].(string)
+	r.LastName, _ = claims["family_name"].(string)
+	r.CommonName, _ = claims["name"].(string)
+	r.Email, _ = claims["email"].(string)
+	if claim, ok := claims["additional_smime_emails"].([]any); ok {
 		for _, v := range claim {
 			if email, ok := v.(string); ok {
 				r.AdditionalSmimeEmails = append(r.AdditionalSmimeEmails, email)
 			}
 		}
 	}
-	if claim, ok := claims["eduPersonScopedAffiliation"]; ok {
-		if affiliations, ok := claim.([]string); ok {
-			for _, affiliation := range affiliations {
-				if strings.Contains(affiliation, "student@") {
-					r.Student = true
-				}
-			}
-		} else if affiliation, ok := claim.(string); ok {
-			if strings.Contains(affiliation, "student@") {
-				r.Student = true
-			}
+	switch claim := claims["eduPersonScopedAffiliation"].(type) {
+	case string:
+		r.Student = strings.Contains(claim, "student@")
+	case []string:
+		for _, affiliation := range claim {
+			r.Student = r.Student || strings.Contains(affiliation, "student@")
 		}
-	} else {
-		r.Student = false
 	}
-	err := v.Validate(r)
-	return err
+	if err := v.Validate(r); err != nil {
+		return nil, err
+	}
+	return r, nil
 }

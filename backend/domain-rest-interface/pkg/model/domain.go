@@ -2,44 +2,25 @@ package model
 
 import (
 	"github.com/hm-edu/domain-rest-interface/ent"
+	portalv1 "github.com/hm-edu/portal-common/gen/portal/v1"
 	"github.com/hm-edu/portal-common/helper"
-	"github.com/hm-edu/portal-common/model"
-	"github.com/labstack/echo/v5"
 )
 
-// DomainRequest represents an request for an action on a domain.
-type DomainRequest struct {
-	FQDN string `json:"fqdn" validate:"required,fqdn"`
-}
-
-// Bind binds an incoming echo request to the internal domain model and perfoms a validation
-func (r *DomainRequest) Bind(c *echo.Context, v *model.Validator) error {
-	if err := c.Bind(r); err != nil {
-		return err
+// DomainToOutput converts the internal domain model to the representation of
+// the public API. The permissions are not set.
+func DomainToOutput(d *ent.Domain) *portalv1.Domain {
+	return &portalv1.Domain{
+		Id:          int32(d.ID),
+		Fqdn:        d.Fqdn,
+		Owner:       d.Owner,
+		Approved:    d.Approved,
+		Delegations: helper.Map(d.Edges.Delegations, DelegationToOutput),
+		Permissions: &portalv1.DomainPermissions{},
 	}
-	err := v.Validate(r)
-	return err
 }
 
-// DomainToOutput converts the internal domain model to the REST representation.
-func DomainToOutput(d *ent.Domain) Domain {
-	return Domain{ID: d.ID, FQDN: d.Fqdn, Owner: d.Owner, Approved: d.Approved, Delegations: helper.Map(d.Edges.Delegations, DelegationToOutput)}
-}
-
-// Domain represents a domain.
-type Domain struct {
-	ID          int           `json:"id"`
-	FQDN        string        `json:"fqdn"`
-	Owner       string        `json:"owner"`
-	Delegations []*Delegation `json:"delegations"`
-	Approved    bool          `json:"approved"`
-	Permissions Permissions   `json:"permissions,omitempty"`
-}
-
-// Permissions holds the informations about the permissions on the domain
-type Permissions struct {
-	CanDelete   bool `json:"can_delete"`
-	CanApprove  bool `json:"can_approve"`
-	CanTransfer bool `json:"can_transfer"`
-	CanDelegate bool `json:"can_delegate"`
+// DelegationToOutput converts the internal delegation model to the
+// representation of the public API.
+func DelegationToOutput(d *ent.Delegation) *portalv1.Delegation {
+	return &portalv1.Delegation{Id: int32(d.ID), User: d.User}
 }

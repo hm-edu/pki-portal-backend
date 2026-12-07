@@ -8,7 +8,7 @@ import (
 	"github.com/hm-edu/pki-service/ent/certificate"
 	"github.com/hm-edu/pki-service/pkg/cfg"
 	"github.com/hm-edu/pki-service/pkg/database"
-	"github.com/hm-edu/pki-service/pkg/grpc"
+	"github.com/hm-edu/pki-service/pkg/rpc"
 	"github.com/hm-edu/pki-service/pkg/worker"
 	"github.com/hm-edu/portal-common/api"
 	"github.com/hm-edu/portal-common/signals"
@@ -25,7 +25,7 @@ var runCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, _ []string) {
 		logger, deferFunc, viper := api.PrepareEnv(cmd)
 		defer deferFunc(logger)
-		var grpcCfg grpc.Config
+		var grpcCfg rpc.Config
 		if err := viper.Unmarshal(&grpcCfg); err != nil {
 			logger.Panic("config unmarshal failed", zap.Error(err))
 		}
@@ -98,9 +98,9 @@ var runCmd = &cobra.Command{
 			logger.Error("Error while scheduling cleanup", zap.Error(err))
 		}
 		s.Start()
-		// start gRPC server
+		// start RPC server
 		if grpcCfg.Port > 0 {
-			grpcSrv, _ := grpc.NewServer(&grpcCfg, logger, &pkiCfg, database.DB.Db)
+			grpcSrv := rpc.NewServer(&grpcCfg, logger, &pkiCfg, database.DB.Db)
 			grpcSrv.ListenAndServe(stopCh)
 		}
 	},

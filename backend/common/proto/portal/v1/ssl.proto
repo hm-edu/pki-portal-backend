@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package portal.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
+
+// SslService manages the server certificates of the logged in user. It
+// requires the scope "Certificates".
+service SslService {
+  // Lists the certificates of all domains of the user.
+  rpc ListCertificates(ListSslCertificatesRequest) returns (ListSslCertificatesResponse);
+  // Lists the active certificates of a single domain.
+  rpc ListActiveCertificates(ListActiveSslCertificatesRequest) returns (ListActiveSslCertificatesResponse);
+  // Revokes a certificate.
+  rpc RevokeCertificate(RevokeSslCertificateRequest) returns (RevokeSslCertificateResponse);
+  // Handles the provided CSR. The validity of the CSR and the permissions for
+  // all contained names are checked before the certificate is issued.
+  //
+  // The call blocks until the CA has issued the certificate, which may take
+  // several minutes. Interactive clients should prefer RequestCertificate and
+  // CollectCertificate.
+  rpc IssueCertificate(IssueSslCertificateRequest) returns (IssueSslCertificateResponse);
+  // Handles the provided CSR like IssueCertificate, but does not wait for the
+  // CA. Unless the certificate is issued right away, a transaction id is
+  // returned that has to be passed to CollectCertificate.
+  //
+  // The call must not be repeated blindly: every successful call requests a
+  // new certificate.
+  rpc RequestCertificate(RequestSslCertificateRequest) returns (RequestSslCertificateResponse);
+  // Collects a certificate requested by RequestCertificate. As long as the
+  // certificate is not issued yet, an empty response is returned and the call
+  // has to be repeated after a few seconds. Calls failing with the code
+  // "unavailable" may be repeated as well.
+  rpc CollectCertificate(CollectSslCertificateRequest) returns (CollectSslCertificateResponse);
+}
+
+message SslCertificate {
+  int32 id = 1;
+  string common_name = 2;
+  string status = 3;
+  string serial = 4;
+  repeated string subject_alternative_names = 5;
+  google.protobuf.Timestamp expires = 6;
+  google.protobuf.Timestamp not_before = 7;
+  string issued_by = 8;
+  google.protobuf.Timestamp created = 9;
+  string source = 10;
+  int32 db_id = 11;
+  string ca = 12;
+  string transaction_id = 13;
+}
+
+message ListSslCertificatesRequest {}
+
+message ListSslCertificatesResponse {
+  repeated SslCertificate certificates = 1;
+}
+
+message ListActiveSslCertificatesRequest {
+  string domain = 1;
+}
+
+message ListActiveSslCertificatesResponse {
+  repeated SslCertificate certificates = 1;
+}
+
+message RevokeSslCertificateRequest {
+  // The serial of the certificate to revoke.
+  string serial = 1;
+  string reason = 2;
+}
+
+message RevokeSslCertificateResponse {}
+
+message IssueSslCertificateRequest {
+  // The PEM encoded CSR.
+  string csr = 1;
+}
+
+message IssueSslCertificateResponse {
+  // The PEM encoded certificate.
+  string certificate = 1;
+}
+
+message RequestSslCertificateRequest {
+  // The PEM encoded CSR.
+  string csr = 1;
+}
+
+message RequestSslCertificateResponse {
+  // The transaction to pass to CollectCertificate. Not set if the certificate
+  // was issued right away.
+  string transaction_id = 1;
+  // The PEM encoded certificate, if it was issued right away.
+  string certificate = 2;
+}
+
+message CollectSslCertificateRequest {
+  string transaction_id = 1;
+}
+
+message CollectSslCertificateResponse {
+  // The PEM encoded certificate. Empty as long as the certificate is not
+  // issued yet.
+  string certificate = 1;
+}

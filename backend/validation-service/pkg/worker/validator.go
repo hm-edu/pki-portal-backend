@@ -9,6 +9,7 @@ import (
 
 	pb "github.com/hm-edu/portal-apis"
 	"github.com/hm-edu/portal-common/helper"
+	"github.com/hm-edu/portal-common/portalapisconnect"
 	"github.com/hm-edu/sectigo-client/sectigo"
 	"github.com/hm-edu/sectigo-client/sectigo/dcv"
 	"github.com/hm-edu/sectigo-client/sectigo/domain"
@@ -23,7 +24,7 @@ import (
 // DomainValidator holds the required clients/data for the domain validation.
 type DomainValidator struct {
 	Client     *sectigo.Client
-	DNSService pb.DNSServiceClient
+	DNSService portalapisconnect.DNSServiceClient
 	Domains    []string
 	Force      bool
 

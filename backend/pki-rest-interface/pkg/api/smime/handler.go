@@ -1,22 +1,21 @@
 package smime
 
 import (
-	pb "github.com/hm-edu/portal-apis"
 	"github.com/hm-edu/portal-common/model"
+	"github.com/hm-edu/portal-common/portalapisconnect"
 )
 
-// Handler is a wrapper around the domainstore and a validator.
+// Handler implements the SmimeService of the public API.
 type Handler struct {
 	validator      *model.Validator
-	smime          pb.SmimeServiceClient
+	smime          portalapisconnect.SmimeServiceClient
 	rejectStudents bool
 }
 
-// NewHandler generates a new handler for acting on the domain storage.
-func NewHandler(smime pb.SmimeServiceClient, rejectStudents bool) *Handler {
-	v := model.NewValidator()
+// NewHandler creates a new handler using the given internal service.
+func NewHandler(smime portalapisconnect.SmimeServiceClient, rejectStudents bool) *Handler {
 	return &Handler{
-		validator:      v,
+		validator:      model.NewValidator(),
 		smime:          smime,
 		rejectStudents: rejectStudents,
 	}

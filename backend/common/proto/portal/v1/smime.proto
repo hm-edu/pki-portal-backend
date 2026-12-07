@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package portal.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
+
+// SmimeService manages the S/MIME certificates of the logged in user. It
+// requires the scope "Certificates".
+service SmimeService {
+  // Lists the certificates of one of the e-mail addresses of the user.
+  rpc ListCertificates(ListSmimeCertificatesRequest) returns (ListSmimeCertificatesResponse);
+  // Revokes a certificate.
+  rpc RevokeCertificate(RevokeSmimeCertificateRequest) returns (RevokeSmimeCertificateResponse);
+  // Handles the provided CSR. The validity of the CSR is checked and passed to
+  // the CA in combination with the user information taken from the token. The
+  // profile and the lifetime of the certificate can not be modified.
+  rpc IssueCertificate(IssueSmimeCertificateRequest) returns (IssueSmimeCertificateResponse);
+}
+
+message SmimeCertificate {
+  int32 id = 1;
+  string status = 2;
+  string serial = 3;
+  google.protobuf.Timestamp expires = 4;
+}
+
+message ListSmimeCertificatesRequest {
+  // The e-mail address to list the certificates for. Defaults to the primary
+  // address of the user.
+  string email = 1;
+}
+
+message ListSmimeCertificatesResponse {
+  repeated SmimeCertificate certificates = 1;
+}
+
+message RevokeSmimeCertificateRequest {
+  // The serial of the certificate to revoke.
+  string serial = 1;
+  string reason = 2;
+}
+
+message RevokeSmimeCertificateResponse {}
+
+message IssueSmimeCertificateRequest {
+  // The PEM encoded CSR.
+  string csr = 1;
+}
+
+message IssueSmimeCertificateResponse {
+  // The base64 encoded certificate.
+  string certificate = 1;
+}

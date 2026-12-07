@@ -1,6 +1,6 @@
 # PKI-Portal Backend
 
-This project contains all backend services required for running a self-service PKI-Protal providing a middleware between GEANT-TCS sectigo and the endusers. It is a mixture out of enduser facing REST-APIs and some internal GRPC service communicating with sectigo and other services like the DNS backend.
+This project contains all backend services required for running a self-service PKI-Protal providing a middleware between GEANT-TCS sectigo and the endusers. All APIs, the enduser facing ones as well as the internal services, are built with [Connect](https://connectrpc.com/) (connect-go v2). The internal services are communicating with sectigo and other services like the DNS backend.
 
 ![](docs/overview.png)
 
@@ -27,6 +27,44 @@ docker-compose up -d
 
 For a more sophisticated setup you can of cource configure the docker-compose file to your needs and define other values and parameters.
 
+
+## Public APIs
+
+The enduser facing APIs (used by the [frontend](https://github.com/hm-edu/pki-portal-frontend)) are defined in `backend/common/proto/portal/v1` and are served by the three `*-rest-interface` services on their public HTTP port (`--port`, default `8080`):
+
+| Service                                     | Served by               | Required scope |
+|---------------------------------------------|-------------------------|----------------|
+| `portal.v1.DomainsService`                  | `domain-rest-interface` | `Domains`      |
+| `portal.v1.EabService`                      | `eab-rest-interface`    | `EAB`          |
+| `portal.v1.SslService`, `portal.v1.SmimeService` | `pki-rest-interface` | `Certificates` |
+| `portal.v1.UserService`                     | all of them             | -              |
+
+Every call requires an OAuth2 access token (`Authorization: Bearer ...`). As Connect speaks plain HTTP with JSON payloads, no special client is required:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d '{"fqdn": "www.example.edu"}' https://domain.api.example.edu/portal.v1.DomainsService/CreateDomain
+```
+
+Errors are returned as [Connect errors](https://connectrpc.com/docs/protocol#error-end-stream), e.g. `{"code": "already_exists", "message": "Domain already exists"}`. gRPC and gRPC-Web clients work as well. The former REST endpoints and the Swagger/OpenAPI documents are gone; the proto files are the API description now.
+
+Issuing a server certificate may take several minutes. `SslService.IssueCertificate` blocks until the certificate is issued, which is handy for scripts. Interactive clients like the frontend use `RequestCertificate`, which returns a transaction id, and poll `CollectCertificate` with it every few seconds until it returns the certificate. For this, `pki-rest-interface` must be allowed to call `/pkiService.SSLService/CollectCertificate` of the `pki-service` (see the Istio `AuthorizationPolicy`).
+
+In addition, `GET /healthz` and `GET /readyz` are served on the same port for probes.
+
+The Go code is generated into `backend/common/gen` using [buf](https://buf.build); run `go generate ./...` inside `backend/common` after changing the proto files. No tools need to be installed for this.
+
+## Internal APIs
+
+The services talk to each other using [Connect](https://connectrpc.com/). The messages are defined in [hm-edu/portal-apis](https://github.com/hm-edu/portal-apis); the Connect handlers and clients are generated into `backend/common/portalapisconnect` (run `go generate ./...` inside `backend/common` after updating `portal-apis`). The shared server and client setup lives in `backend/common/rpc`.
+
+Every server is reachable using the Connect, the gRPC and the gRPC-Web protocol on the port configured by `--grpc-port` and provides the gRPC health checking and reflection APIs. So existing gRPC clients and tools like `grpc_health_probe` or `grpcurl` keep working, and the APIs can also be called using plain HTTP:
+
+```bash
+curl -H 'Content-Type: application/json' -d '{"domains": ["example.edu"]}' http://localhost:8081/domainService.DomainService/CheckRegistration
+```
+
+The clients still use the gRPC protocol on the wire (see `rpc.NewClient`), so they are able to call services that have not been migrated yet.
 
 ## Manual Actions
 

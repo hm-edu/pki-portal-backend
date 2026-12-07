@@ -4,8 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	pb "github.com/hm-edu/portal-apis"
 	"github.com/hm-edu/portal-common/api"
+	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-common/rpc"
 	"github.com/hm-edu/portal-common/signals"
 	"github.com/hm-edu/portal-common/tracing"
 	"github.com/hm-edu/sectigo-client/sectigo"
@@ -39,14 +40,9 @@ var validateCmd = &cobra.Command{
 			}
 		}()
 
-		conn, err := api.ConnectGRPC(viper.GetString("dns_service"))
-		if err != nil {
-			logger.Fatal("Could not connect to gRPC server", zap.Error(err))
-		}
-
 		validator := worker.DomainValidator{
 			Client:     sectigo.NewClient(http.DefaultClient, logger, sectigoCfg.User, sectigoCfg.Password, sectigoCfg.CustomerURI),
-			DNSService: pb.NewDNSServiceClient(conn),
+			DNSService: portalapisconnect.NewDNSServiceClient(rpc.NewClient(viper.GetString("dns_service"))),
 			Domains:    viper.GetStringSlice("domains"),
 			Force:      viper.GetBool("force"),
 		}

@@ -21,6 +21,16 @@ func ExtractScopes(claims jwt.MapClaims) ([]string, bool) {
 	if scopes, ok := claim.([]string); ok {
 		return scopes, true
 	}
+	// Arrays of a decoded token are not typed.
+	if values, ok := claim.([]any); ok {
+		scopes := make([]string, 0, len(values))
+		for _, value := range values {
+			if scope, ok := value.(string); ok {
+				scopes = append(scopes, scope)
+			}
+		}
+		return scopes, true
+	}
 
 	return nil, false
 }

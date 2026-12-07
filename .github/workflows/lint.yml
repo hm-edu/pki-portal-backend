@@ -30,3 +30,42 @@ jobs:
         with:
            working-directory: ${{ matrix.dir }}
            args: --timeout 240s
+
+  proto:
+    name: proto
+    runs-on: ubuntu-latest
+    env:
+      BUF: go run github.com/bufbuild/buf/cmd/buf@v1.76.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The history is required for comparing the API with the main branch.
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.27'
+      - name: Lint
+        run: $BUF lint
+        working-directory: backend/common/proto
+      - name: Format
+        run: $BUF format --diff --exit-code
+        working-directory: backend/common/proto
+      - name: Breaking changes
+        # The public API is used by the frontend, which is deployed on its own.
+        run: |
+          if git cat-file -e origin/main:backend/common/proto/buf.yaml 2>/dev/null; then
+            $BUF breaking --against "$GITHUB_WORKSPACE/.git#ref=origin/main,subdir=backend/common/proto"
+          else
+            echo "No protos on the main branch yet, nothing to compare with."
+          fi
+        working-directory: backend/common/proto
+      - name: Generated code is up to date
+        run: |
+          go generate ./...
+          if [ -n "$(git status --porcelain -- .)" ]; then
+            git status --short -- .
+            git diff -- .
+            echo "::error::Generated code is outdated, run 'go generate ./...' in backend/common."
+            exit 1
+          fi
+        working-directory: backend/common

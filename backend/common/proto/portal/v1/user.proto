@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package portal.v1;
+
+option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
+
+// UserService provides information about the logged in user. It is provided
+// by all public APIs and requires no scope.
+service UserService {
+  // Returns the user the provided token belongs to.
+  rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
+}
+
+message WhoAmIRequest {}
+
+message WhoAmIResponse {
+  // The e-mail address identifying the user.
+  string email = 1;
+}
