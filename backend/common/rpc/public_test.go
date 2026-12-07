@@ -111,7 +111,7 @@ func TestPublicServerAuthentication(t *testing.T) {
 func TestPublicServerJSON(t *testing.T) {
 	baseURL := servePublic(t, nil)
 
-	post := func(token string) (*http.Response, string) {
+	post := func(token string) (status int, contentType string, body string) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, baseURL+"/portal.v1.EabService/ListKeys", strings.NewReader("{}"))
 		require.NoError(t, err)
 		req.Header.Set("Content-Type", "application/json")
@@ -121,28 +121,28 @@ func TestPublicServerJSON(t *testing.T) {
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
-		body, err := io.ReadAll(resp.Body)
+		data, err := io.ReadAll(resp.Body)
 		require.NoError(t, err)
-		return resp, string(body)
+		return resp.StatusCode, resp.Header.Get("Content-Type"), string(data)
 	}
 
-	resp, body := post("max@example.edu:EAB")
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+	status, contentType, body := post("max@example.edu:EAB")
+	assert.Equal(t, http.StatusOK, status)
+	assert.Equal(t, "application/json", contentType)
 	assert.JSONEq(t, `{"keys":[{"id":"key-of-max@example.edu","keyBytes":"c2VjcmV0"}]}`, body)
 
-	resp, body = post("")
-	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	status, _, body = post("")
+	assert.Equal(t, http.StatusUnauthorized, status)
 	assert.JSONEq(t, `{"code":"unauthenticated","message":"missing or malformed jwt"}`, body)
 
-	resp, _ = post("max@example.edu")
-	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+	status, _, _ = post("max@example.edu")
+	assert.Equal(t, http.StatusForbidden, status)
 }
 
 func TestPublicServerCORS(t *testing.T) {
 	baseURL := servePublic(t, nil)
 
-	preflight := func(origin string) *http.Response {
+	preflight := func(origin string) http.Header {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, baseURL+"/portal.v1.EabService/ListKeys", nil)
 		require.NoError(t, err)
 		req.Header.Set("Origin", origin)
@@ -152,16 +152,16 @@ func TestPublicServerCORS(t *testing.T) {
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
 		_ = resp.Body.Close()
-		return resp
+		return resp.Header
 	}
 
-	resp := preflight("https://portal.example.edu")
-	assert.Equal(t, "https://portal.example.edu", resp.Header.Get("Access-Control-Allow-Origin"))
-	assert.Contains(t, resp.Header.Get("Access-Control-Allow-Methods"), http.MethodPost)
-	assert.NotEmpty(t, resp.Header.Get("Access-Control-Allow-Headers"))
+	header := preflight("https://portal.example.edu")
+	assert.Equal(t, "https://portal.example.edu", header.Get("Access-Control-Allow-Origin"))
+	assert.Contains(t, header.Get("Access-Control-Allow-Methods"), http.MethodPost)
+	assert.NotEmpty(t, header.Get("Access-Control-Allow-Headers"))
 
-	resp = preflight("https://evil.example.com")
-	assert.Empty(t, resp.Header.Get("Access-Control-Allow-Origin"))
+	header = preflight("https://evil.example.com")
+	assert.Empty(t, header.Get("Access-Control-Allow-Origin"))
 }
 
 func TestPublicServerProbes(t *testing.T) {

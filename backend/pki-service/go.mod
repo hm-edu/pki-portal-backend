@@ -20,7 +20,6 @@ require (
 	github.com/apparentlymart/go-textseg/v17 v17.0.1 // indirect
 	github.com/boombuler/barcode v1.1.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-resty/resty/v2 v2.17.2 // indirect
 	github.com/go-test/deep v1.0.8 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
@@ -75,6 +74,7 @@ require (
 	connectrpc.com/grpchealth/v2 v2.1.0
 	github.com/go-acme/lego/v5 v5.9.0
 	github.com/go-co-op/gocron/v2 v2.23.2
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/hm-edu/portal-apis v0.0.0-20260722062737-d43882e11746
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/miekg/dns v1.1.74

@@ -66,6 +66,10 @@ curl -H 'Content-Type: application/json' -d '{"domains": ["example.edu"]}' http:
 
 The clients still use the gRPC protocol on the wire (see `rpc.NewClient`), so they are able to call services that have not been migrated yet.
 
+## ACME account key
+
+If the `pki-service` issues certificates using ACME (`--ssl_ca letsencrypt`), its account key is stored at `--acme_account_key`. New keys are ECDSA P-384 keys. An existing key of another type is replaced on startup: the service asks the CA to change the key of the account ([RFC 8555, section 7.3.5](https://www.rfc-editor.org/rfc/rfc8555.html#section-7.3.5)), so the account itself is kept. While doing so, the new key is stored next to the old one (`<key>.new`) and replaces it once the CA accepted it; an interrupted change is completed on the next start. Therefore the directory of the key must be writable, and the file should be part of your backups.
+
 ## Manual Actions
 
 The most use cases can be fulfilled be the webfrontend, but there are some edge-cases that require manual interaction with the Database it self.
