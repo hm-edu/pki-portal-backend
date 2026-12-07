@@ -155,18 +155,6 @@ func TestListHandler(t *testing.T) {
 	assert.Len(t, resp.Domains, 2)
 }
 
-func TestCreateDomainsFqdns(t *testing.T) {
-	h, _, client := setup(t)
-
-	for _, fqdn := range []string{"", "1", "%:"} {
-		t.Run(fmt.Sprintf("TestCreateDomains %q", fqdn), func(t *testing.T) {
-			_, err := h.CreateDomain(as("test"), &portalv1.CreateDomainRequest{Fqdn: fqdn})
-			assertCode(t, connect.CodeInvalidArgument, err)
-		})
-	}
-	assert.Len(t, client.Domain.Query().AllX(context.Background()), 0)
-}
-
 func TestCreateDomainsWithToken(t *testing.T) {
 	h, _, _ := setup(t)
 

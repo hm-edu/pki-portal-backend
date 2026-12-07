@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package portal.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
@@ -36,7 +37,10 @@ message ListKeysResponse {
 
 message CreateKeyRequest {
   // The optional comment of the key to create.
-  string comment = 1;
+  string comment = 1 [(buf.validate.field).string = {
+    max_len: 255
+    pattern: "^[a-zA-Z0-9_.: üäöÄÖÜß-]*$"
+  }];
 }
 
 message CreateKeyResponse {
@@ -44,7 +48,7 @@ message CreateKeyResponse {
 }
 
 message DeleteKeyRequest {
-  string id = 1;
+  string id = 1 [(buf.validate.field).string.min_len = 1];
 }
 
 message DeleteKeyResponse {}

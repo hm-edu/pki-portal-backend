@@ -11,6 +11,7 @@ import (
 	"github.com/hm-edu/portal-common/auth"
 	portalv1 "github.com/hm-edu/portal-common/gen/portal/v1"
 	"github.com/hm-edu/portal-common/gen/portal/v1/portalv1connect"
+	"github.com/hm-edu/portal-common/interceptor"
 	"go.uber.org/zap"
 )
 
@@ -18,7 +19,8 @@ import (
 // i.e. the API used by the web frontend and other clients of the users.
 //
 // In contrast to the servers providing the internal APIs, all calls must
-// carry a valid access token. scopes maps the fully qualified names of the
+// carry a valid access token and the requests are validated against the
+// rules of their proto definitions. scopes maps the fully qualified names of the
 // services to the scope a token needs for calling them. Besides the services
 // registered by the passed function the server provides the UserService and
 // the plain HTTP endpoints /healthz and /readyz used for probing the service;
@@ -33,9 +35,14 @@ func NewPublicServer(config *api.Config, logger *zap.Logger, scopes map[string]s
 
 func newPublicServer(config *api.Config, logger *zap.Logger, parser auth.TokenParser, scopes map[string]string, healthy func(context.Context) error, register func(*connect.Server), opts ...ServerOption) *Server {
 	logger = InitSentry(logger, config.SentryDSN)
+	validate, err := interceptor.ValidateServer()
+	if err != nil {
+		logger.Fatal("creating request validator failed", zap.Error(err))
+	}
 	opts = append([]ServerOption{
 		WithAddr(net.JoinHostPort(config.Host, config.Port)),
-		WithInterceptors(auth.ServerInterceptor(parser, scopes)),
+		// Only authenticated callers learn why a request is invalid.
+		WithInterceptors(auth.ServerInterceptor(parser, scopes), validate),
 		WithCORS(config.CorsAllowedOrigins),
 		// Reflection would describe every message compiled into the binary,
 		// including the internal APIs.

@@ -1,8 +1,8 @@
 package smime
 
 import (
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/hm-edu/portal-common/model"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 )
 
 // Handler implements the SmimeService of the public API.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/hm-edu/portal-common/api"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 	"github.com/hm-edu/portal-common/rpc"
 	"github.com/hm-edu/portal-common/signals"
 	"github.com/hm-edu/portal-common/tracing"

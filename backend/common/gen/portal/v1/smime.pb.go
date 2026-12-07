@@ -7,6 +7,7 @@
 package portalv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -363,22 +364,23 @@ var File_portal_v1_smime_proto protoreflect.FileDescriptor
 
 const file_portal_v1_smime_proto_rawDesc = "" +
 	"\n" +
-	"\x15portal/v1/smime.proto\x12\tportal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x88\x01\n" +
+	"\x15portal/v1/smime.proto\x12\tportal.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x88\x01\n" +
 	"\x10SmimeCertificate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n" +
 	"\x06serial\x18\x03 \x01(\tR\x06serial\x124\n" +
-	"\aexpires\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\aexpires\"4\n" +
-	"\x1cListSmimeCertificatesRequest\x12\x14\n" +
-	"\x05email\x18\x01 \x01(\tR\x05email\"`\n" +
+	"\aexpires\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\aexpires\"@\n" +
+	"\x1cListSmimeCertificatesRequest\x12 \n" +
+	"\x05email\x18\x01 \x01(\tB\n" +
+	"\xbaH\a\xd8\x01\x01r\x02`\x01R\x05email\"`\n" +
 	"\x1dListSmimeCertificatesResponse\x12?\n" +
-	"\fcertificates\x18\x01 \x03(\v2\x1b.portal.v1.SmimeCertificateR\fcertificates\"O\n" +
-	"\x1dRevokeSmimeCertificateRequest\x12\x16\n" +
-	"\x06serial\x18\x01 \x01(\tR\x06serial\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\" \n" +
-	"\x1eRevokeSmimeCertificateResponse\"0\n" +
-	"\x1cIssueSmimeCertificateRequest\x12\x10\n" +
-	"\x03csr\x18\x01 \x01(\tR\x03csr\"A\n" +
+	"\fcertificates\x18\x01 \x03(\v2\x1b.portal.v1.SmimeCertificateR\fcertificates\"a\n" +
+	"\x1dRevokeSmimeCertificateRequest\x12\x1f\n" +
+	"\x06serial\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06serial\x12\x1f\n" +
+	"\x06reason\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06reason\" \n" +
+	"\x1eRevokeSmimeCertificateResponse\"9\n" +
+	"\x1cIssueSmimeCertificateRequest\x12\x19\n" +
+	"\x03csr\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x03csr\"A\n" +
 	"\x1dIssueSmimeCertificateResponse\x12 \n" +
 	"\vcertificate\x18\x01 \x01(\tR\vcertificate2\xc6\x02\n" +
 	"\fSmimeService\x12e\n" +

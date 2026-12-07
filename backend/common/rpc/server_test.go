@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/grpchealth/v2"
 	pb "github.com/hm-edu/portal-apis"
-	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -131,18 +131,20 @@ func TestServerHealth(t *testing.T) {
 	assert.Equal(t, codes.NotFound, status.Code(err))
 }
 
+// TestServerGRPCClient ensures services that still use grpc-go clients (like
+// older releases of the ACME service) are able to call the server.
 func TestServerGRPCClient(t *testing.T) {
 	addr := serve(t)
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	require.NoError(t, err)
 	defer func() { _ = conn.Close() }()
-	client := pb.NewDNSServiceClient(conn)
 
-	resp, err := client.List(t.Context(), &pb.ListRequest{Zone: "example.edu."})
+	resp := &pb.ListResponse{}
+	err = conn.Invoke(t.Context(), portalapisconnect.DNSServiceListProcedure, &pb.ListRequest{Zone: "example.edu."}, resp)
 	require.NoError(t, err)
 	assert.Equal(t, "example.edu.", resp.GetRecords()[0].GetName())
 
-	_, err = client.Add(t.Context(), &pb.AddRequest{})
+	err = conn.Invoke(t.Context(), portalapisconnect.DNSServiceAddProcedure, &pb.AddRequest{}, &emptypb.Empty{})
 	assert.Equal(t, codes.InvalidArgument, status.Code(err))
 	assert.Equal(t, "invalid record", status.Convert(err).Message())
 }

@@ -1,4 +1,7 @@
 version: v2
+deps:
+  # The rules for validating the requests, see https://protovalidate.com.
+  - buf.build/bufbuild/protovalidate
 lint:
   use:
     - STANDARD

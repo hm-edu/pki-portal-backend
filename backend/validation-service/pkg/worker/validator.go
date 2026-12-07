@@ -8,8 +8,8 @@ import (
 	"time"
 
 	pb "github.com/hm-edu/portal-apis"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/hm-edu/portal-common/helper"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 	"github.com/hm-edu/sectigo-client/sectigo"
 	"github.com/hm-edu/sectigo-client/sectigo/dcv"
 	"github.com/hm-edu/sectigo-client/sectigo/domain"

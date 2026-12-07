@@ -10,8 +10,8 @@ import (
 	"github.com/hm-edu/domain-rest-interface/pkg/model"
 	"github.com/hm-edu/domain-rest-interface/pkg/store"
 	pb "github.com/hm-edu/portal-apis"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/hm-edu/portal-common/helper"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 
 	"go.uber.org/zap"
 )

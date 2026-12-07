@@ -8,7 +8,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/hm-edu/dns-service/pkg/core"
 	pb "github.com/hm-edu/portal-apis"
-	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/miekg/dns"
 	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/emptypb"

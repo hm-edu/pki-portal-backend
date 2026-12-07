@@ -3,7 +3,7 @@ package rpc
 import (
 	"connectrpc.com/connect/v2"
 	"github.com/hm-edu/dns-service/pkg/core"
-	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	commonRpc "github.com/hm-edu/portal-common/rpc"
 
 	"go.uber.org/zap"

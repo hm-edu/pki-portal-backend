@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/connect/v2/connectproto"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hm-edu/portal-common/api"
 	"github.com/hm-edu/portal-common/auth"
@@ -31,6 +33,10 @@ func (eabService) ListKeys(ctx context.Context, _ *portalv1.ListKeysRequest) (*p
 		return nil, err
 	}
 	return &portalv1.ListKeysResponse{Keys: []*portalv1.ExternalAccountKey{{Id: "key-of-" + user, KeyBytes: "c2VjcmV0"}}}, nil
+}
+
+func (eabService) CreateKey(_ context.Context, req *portalv1.CreateKeyRequest) (*portalv1.CreateKeyResponse, error) {
+	return &portalv1.CreateKeyResponse{Key: &portalv1.ExternalAccountKey{Id: "new", Comment: req.GetComment()}}, nil
 }
 
 // fakeParser accepts the tokens "<email>" and "<email>:<scope>".
@@ -104,6 +110,39 @@ func TestPublicServerAuthentication(t *testing.T) {
 	keys, err := eab.ListKeys(withToken(t.Context(), "max@example.edu:EAB"), &portalv1.ListKeysRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "key-of-max@example.edu", keys.GetKeys()[0].GetId())
+}
+
+// TestPublicServerValidation ensures requests violating the rules of the
+// proto definitions never reach the handlers.
+func TestPublicServerValidation(t *testing.T) {
+	baseURL := servePublic(t, nil)
+	eab := portalv1connect.NewEabServiceClient(connect.NewClient(connecthttp.NewTransport(http.DefaultClient, baseURL)))
+	ctx := withToken(t.Context(), "max@example.edu:EAB")
+
+	resp, err := eab.CreateKey(ctx, &portalv1.CreateKeyRequest{Comment: "Webserver: www.example.edu (März)"})
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "parentheses are not allowed")
+	assert.Nil(t, resp)
+
+	resp, err = eab.CreateKey(ctx, &portalv1.CreateKeyRequest{Comment: "Webserver: www.example.edu - März"})
+	require.NoError(t, err)
+	assert.Equal(t, "Webserver: www.example.edu - März", resp.GetKey().GetComment())
+
+	_, err = eab.CreateKey(ctx, &portalv1.CreateKeyRequest{Comment: "<script>"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "comment: ")
+	var connectErr *connect.Error
+	require.ErrorAs(t, err, &connectErr)
+	require.Len(t, connectErr.Details(), 1)
+	detail, err := connectproto.UnmarshalErrorDetail(connectErr.Details()[0])
+	require.NoError(t, err)
+	violations, ok := detail.(*validate.Violations)
+	require.True(t, ok)
+	require.Len(t, violations.GetViolations(), 1)
+	assert.Equal(t, "string.pattern", violations.GetViolations()[0].GetRuleId())
+
+	// The reason is only revealed to authenticated callers.
+	_, err = eab.CreateKey(t.Context(), &portalv1.CreateKeyRequest{Comment: "<script>"})
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 }
 
 // TestPublicServerJSON calls the API like a browser or curl does: a plain

@@ -37,9 +37,9 @@ func BaseURL(host string) string {
 // client is passed to the constructors of the generated service clients; a
 // single client can be shared by all services provided by the same host.
 //
-// The gRPC protocol is used on the wire. Thereby the clients are still able
-// to call services that are not yet served by Connect (which understands the
-// gRPC, gRPC-Web and the Connect protocol) but by grpc-go.
+// The gRPC protocol is used on the wire, which keeps the calls compatible
+// with the gRPC tooling (grpcurl, the path based policies of the service
+// mesh, ...).
 //
 // The size of the responses is not limited: Connect refuses messages larger
 // than 4 MiB by default, which is exceeded by e.g. the list of all issued

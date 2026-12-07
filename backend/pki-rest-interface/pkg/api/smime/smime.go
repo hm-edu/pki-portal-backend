@@ -60,10 +60,6 @@ func (h *Handler) RevokeCertificate(ctx context.Context, req *portalv1.RevokeSmi
 		return nil, err
 	}
 
-	if req.GetSerial() == "" || req.GetReason() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid request")
-	}
-
 	logger.Debug("requesting smime certificate revocation")
 	listRes, err := h.smime.ListCertificates(ctx, &pb.ListSmimeRequest{Email: user.Email})
 	if err != nil {
@@ -111,10 +107,6 @@ func (h *Handler) IssueCertificate(ctx context.Context, req *portalv1.IssueSmime
 	if user.Student && h.rejectStudents {
 		logger.Warn("rejecting student", zap.String("email", user.Email))
 		return nil, connect.NewError(connect.CodePermissionDenied, "Students are not allowed to request smime certificates")
-	}
-
-	if req.GetCsr() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid request")
 	}
 
 	block, _ := pem.Decode([]byte(req.GetCsr()))

@@ -3,7 +3,6 @@ package eab
 import (
 	"context"
 	b64 "encoding/base64"
-	"regexp"
 
 	"connectrpc.com/connect/v2"
 	"github.com/getsentry/sentry-go"
@@ -19,9 +18,6 @@ import (
 
 	"go.uber.org/zap"
 )
-
-// commentPattern describes the comments that are accepted for a key.
-var commentPattern = regexp.MustCompile(`^[a-zA-Z0-9-_.: üäöÄÖÜß]*$`)
 
 // ListKeys gets all existing external account keys of the user.
 func (h *Handler) ListKeys(ctx context.Context, _ *portalv1.ListKeysRequest) (*portalv1.ListKeysResponse, error) {
@@ -67,11 +63,6 @@ func (h *Handler) CreateKey(ctx context.Context, req *portalv1.CreateKeyRequest)
 	if err != nil {
 		logger.Error("Error getting user from request", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
-	}
-
-	if !commentPattern.MatchString(req.GetComment()) {
-		logger.Error("Validating request failed", zap.String("comment", req.GetComment()))
-		return nil, connect.Errorf(connect.CodeInvalidArgument, "comment must match regex %s", commentPattern)
 	}
 
 	logger.Info("Requesting new external account key")

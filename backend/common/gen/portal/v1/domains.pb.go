@@ -7,6 +7,7 @@
 package portalv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -309,8 +310,9 @@ func (x *ListDomainsResponse) GetDomains() []*Domain {
 }
 
 type CreateDomainRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Fqdn          string                 `protobuf:"bytes,1,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The fully qualified name of the domain, e.g. "example.edu".
+	Fqdn          string `protobuf:"bytes,1,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -664,7 +666,8 @@ func (x *TransferDomainResponse) GetDomain() *Domain {
 type AddDelegationRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The ID of the domain.
-	Id            int32  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id int32 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The user the domain is delegated to.
 	User          string `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -860,7 +863,7 @@ var File_portal_v1_domains_proto protoreflect.FileDescriptor
 
 const file_portal_v1_domains_proto_rawDesc = "" +
 	"\n" +
-	"\x17portal/v1/domains.proto\x12\tportal.v1\"\xd7\x01\n" +
+	"\x17portal/v1/domains.proto\x12\tportal.v1\x1a\x1bbuf/validate/validate.proto\"\xd7\x01\n" +
 	"\x06Domain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x12\n" +
 	"\x04fqdn\x18\x02 \x01(\tR\x04fqdn\x12\x14\n" +
@@ -881,32 +884,35 @@ const file_portal_v1_domains_proto_rawDesc = "" +
 	"\fcan_delegate\x18\x04 \x01(\bR\vcanDelegate\"\x14\n" +
 	"\x12ListDomainsRequest\"B\n" +
 	"\x13ListDomainsResponse\x12+\n" +
-	"\adomains\x18\x01 \x03(\v2\x11.portal.v1.DomainR\adomains\")\n" +
-	"\x13CreateDomainRequest\x12\x12\n" +
-	"\x04fqdn\x18\x01 \x01(\tR\x04fqdn\"A\n" +
+	"\adomains\x18\x01 \x03(\v2\x11.portal.v1.DomainR\adomains\"\x9d\x01\n" +
+	"\x13CreateDomainRequest\x12\x85\x01\n" +
+	"\x04fqdn\x18\x01 \x01(\tBq\xbaHn\xba\x01g\n" +
+	"\bfqdn.tld\x12%must be a fully qualified domain name\x1a4this.matches('^[^.].*\\\\.[a-zA-Z][a-zA-Z0-9-]*\\\\.?$')r\x02h\x01R\x04fqdn\"A\n" +
 	"\x14CreateDomainResponse\x12)\n" +
-	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\"%\n" +
-	"\x13DeleteDomainRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x05R\x02id\"\x16\n" +
-	"\x14DeleteDomainResponse\"&\n" +
-	"\x14ApproveDomainRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x05R\x02id\"B\n" +
+	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\".\n" +
+	"\x13DeleteDomainRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\"\x16\n" +
+	"\x14DeleteDomainResponse\"/\n" +
+	"\x14ApproveDomainRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\"B\n" +
 	"\x15ApproveDomainResponse\x12)\n" +
-	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\"=\n" +
-	"\x15TransferDomainRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x14\n" +
-	"\x05owner\x18\x02 \x01(\tR\x05owner\"C\n" +
+	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\"R\n" +
+	"\x15TransferDomainRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\x12 \n" +
+	"\x05owner\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xff\x01R\x05owner\"C\n" +
 	"\x16TransferDomainResponse\x12)\n" +
-	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\":\n" +
-	"\x14AddDelegationRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x12\n" +
-	"\x04user\x18\x02 \x01(\tR\x04user\"B\n" +
+	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\"O\n" +
+	"\x14AddDelegationRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\x12\x1e\n" +
+	"\x04user\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xff\x01R\x04user\"B\n" +
 	"\x15AddDelegationResponse\x12)\n" +
-	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\"I\n" +
-	"\x17DeleteDelegationRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x1e\n" +
+	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain\"[\n" +
+	"\x17DeleteDelegationRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\x12'\n" +
 	"\n" +
-	"delegation\x18\x02 \x01(\x05R\n" +
+	"delegation\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\n" +
 	"delegation\"E\n" +
 	"\x18DeleteDelegationResponse\x12)\n" +
 	"\x06domain\x18\x01 \x01(\v2\x11.portal.v1.DomainR\x06domain2\xdc\x04\n" +

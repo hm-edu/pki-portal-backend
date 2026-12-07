@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/getsentry/sentry-go"
 	pb "github.com/hm-edu/portal-apis"
-	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/emptypb"

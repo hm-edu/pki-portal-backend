@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package portal.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
@@ -59,7 +60,7 @@ message ListSslCertificatesResponse {
 }
 
 message ListActiveSslCertificatesRequest {
-  string domain = 1;
+  string domain = 1 [(buf.validate.field).string.min_len = 1];
 }
 
 message ListActiveSslCertificatesResponse {
@@ -68,15 +69,15 @@ message ListActiveSslCertificatesResponse {
 
 message RevokeSslCertificateRequest {
   // The serial of the certificate to revoke.
-  string serial = 1;
-  string reason = 2;
+  string serial = 1 [(buf.validate.field).string.min_len = 1];
+  string reason = 2 [(buf.validate.field).string.min_len = 1];
 }
 
 message RevokeSslCertificateResponse {}
 
 message IssueSslCertificateRequest {
   // The PEM encoded CSR.
-  string csr = 1;
+  string csr = 1 [(buf.validate.field).string.min_len = 1];
 }
 
 message IssueSslCertificateResponse {
@@ -86,7 +87,7 @@ message IssueSslCertificateResponse {
 
 message RequestSslCertificateRequest {
   // The PEM encoded CSR.
-  string csr = 1;
+  string csr = 1 [(buf.validate.field).string.min_len = 1];
 }
 
 message RequestSslCertificateResponse {
@@ -98,7 +99,7 @@ message RequestSslCertificateResponse {
 }
 
 message CollectSslCertificateRequest {
-  string transaction_id = 1;
+  string transaction_id = 1 [(buf.validate.field).string.min_len = 1];
 }
 
 message CollectSslCertificateResponse {

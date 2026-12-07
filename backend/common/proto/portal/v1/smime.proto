@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package portal.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
@@ -29,7 +30,10 @@ message SmimeCertificate {
 message ListSmimeCertificatesRequest {
   // The e-mail address to list the certificates for. Defaults to the primary
   // address of the user.
-  string email = 1;
+  string email = 1 [
+    (buf.validate.field).string.email = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
 }
 
 message ListSmimeCertificatesResponse {
@@ -38,15 +42,15 @@ message ListSmimeCertificatesResponse {
 
 message RevokeSmimeCertificateRequest {
   // The serial of the certificate to revoke.
-  string serial = 1;
-  string reason = 2;
+  string serial = 1 [(buf.validate.field).string.min_len = 1];
+  string reason = 2 [(buf.validate.field).string.min_len = 1];
 }
 
 message RevokeSmimeCertificateResponse {}
 
 message IssueSmimeCertificateRequest {
   // The PEM encoded CSR.
-  string csr = 1;
+  string csr = 1 [(buf.validate.field).string.min_len = 1];
 }
 
 message IssueSmimeCertificateResponse {

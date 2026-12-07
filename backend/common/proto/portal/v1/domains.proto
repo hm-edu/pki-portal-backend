@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package portal.v1;
 
+import "buf/validate/validate.proto";
+
 option go_package = "github.com/hm-edu/portal-common/gen/portal/v1;portalv1";
 
 // DomainsService manages the domains of the logged in user. It requires the
@@ -58,7 +60,15 @@ message ListDomainsResponse {
 }
 
 message CreateDomainRequest {
-  string fqdn = 1;
+  // The fully qualified name of the domain, e.g. "example.edu".
+  string fqdn = 1 [
+    (buf.validate.field).string.hostname = true,
+    (buf.validate.field).cel = {
+      id: "fqdn.tld"
+      message: "must be a fully qualified domain name"
+      expression: "this.matches('^[^.].*\\\\.[a-zA-Z][a-zA-Z0-9-]*\\\\.?$')"
+    }
+  ];
 }
 
 message CreateDomainResponse {
@@ -66,13 +76,13 @@ message CreateDomainResponse {
 }
 
 message DeleteDomainRequest {
-  int32 id = 1;
+  int32 id = 1 [(buf.validate.field).int32.gt = 0];
 }
 
 message DeleteDomainResponse {}
 
 message ApproveDomainRequest {
-  int32 id = 1;
+  int32 id = 1 [(buf.validate.field).int32.gt = 0];
 }
 
 message ApproveDomainResponse {
@@ -80,9 +90,12 @@ message ApproveDomainResponse {
 }
 
 message TransferDomainRequest {
-  int32 id = 1;
+  int32 id = 1 [(buf.validate.field).int32.gt = 0];
   // The new owner of the domain.
-  string owner = 2;
+  string owner = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
 }
 
 message TransferDomainResponse {
@@ -91,8 +104,12 @@ message TransferDomainResponse {
 
 message AddDelegationRequest {
   // The ID of the domain.
-  int32 id = 1;
-  string user = 2;
+  int32 id = 1 [(buf.validate.field).int32.gt = 0];
+  // The user the domain is delegated to.
+  string user = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
 }
 
 message AddDelegationResponse {
@@ -101,9 +118,9 @@ message AddDelegationResponse {
 
 message DeleteDelegationRequest {
   // The ID of the domain.
-  int32 id = 1;
+  int32 id = 1 [(buf.validate.field).int32.gt = 0];
   // The ID of the delegation.
-  int32 delegation = 2;
+  int32 delegation = 2 [(buf.validate.field).int32.gt = 0];
 }
 
 message DeleteDelegationResponse {

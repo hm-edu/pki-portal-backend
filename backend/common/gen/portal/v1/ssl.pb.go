@@ -7,6 +7,7 @@
 package portalv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -703,7 +704,7 @@ var File_portal_v1_ssl_proto protoreflect.FileDescriptor
 
 const file_portal_v1_ssl_proto_rawDesc = "" +
 	"\n" +
-	"\x13portal/v1/ssl.proto\x12\tportal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd5\x03\n" +
+	"\x13portal/v1/ssl.proto\x12\tportal.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd5\x03\n" +
 	"\x0eSslCertificate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x1f\n" +
 	"\vcommon_name\x18\x02 \x01(\tR\n" +
@@ -723,26 +724,26 @@ const file_portal_v1_ssl_proto_rawDesc = "" +
 	"\x0etransaction_id\x18\r \x01(\tR\rtransactionId\"\x1c\n" +
 	"\x1aListSslCertificatesRequest\"\\\n" +
 	"\x1bListSslCertificatesResponse\x12=\n" +
-	"\fcertificates\x18\x01 \x03(\v2\x19.portal.v1.SslCertificateR\fcertificates\":\n" +
-	" ListActiveSslCertificatesRequest\x12\x16\n" +
-	"\x06domain\x18\x01 \x01(\tR\x06domain\"b\n" +
+	"\fcertificates\x18\x01 \x03(\v2\x19.portal.v1.SslCertificateR\fcertificates\"C\n" +
+	" ListActiveSslCertificatesRequest\x12\x1f\n" +
+	"\x06domain\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06domain\"b\n" +
 	"!ListActiveSslCertificatesResponse\x12=\n" +
-	"\fcertificates\x18\x01 \x03(\v2\x19.portal.v1.SslCertificateR\fcertificates\"M\n" +
-	"\x1bRevokeSslCertificateRequest\x12\x16\n" +
-	"\x06serial\x18\x01 \x01(\tR\x06serial\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x1e\n" +
-	"\x1cRevokeSslCertificateResponse\".\n" +
-	"\x1aIssueSslCertificateRequest\x12\x10\n" +
-	"\x03csr\x18\x01 \x01(\tR\x03csr\"?\n" +
+	"\fcertificates\x18\x01 \x03(\v2\x19.portal.v1.SslCertificateR\fcertificates\"_\n" +
+	"\x1bRevokeSslCertificateRequest\x12\x1f\n" +
+	"\x06serial\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06serial\x12\x1f\n" +
+	"\x06reason\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06reason\"\x1e\n" +
+	"\x1cRevokeSslCertificateResponse\"7\n" +
+	"\x1aIssueSslCertificateRequest\x12\x19\n" +
+	"\x03csr\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x03csr\"?\n" +
 	"\x1bIssueSslCertificateResponse\x12 \n" +
-	"\vcertificate\x18\x01 \x01(\tR\vcertificate\"0\n" +
-	"\x1cRequestSslCertificateRequest\x12\x10\n" +
-	"\x03csr\x18\x01 \x01(\tR\x03csr\"h\n" +
+	"\vcertificate\x18\x01 \x01(\tR\vcertificate\"9\n" +
+	"\x1cRequestSslCertificateRequest\x12\x19\n" +
+	"\x03csr\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x03csr\"h\n" +
 	"\x1dRequestSslCertificateResponse\x12%\n" +
 	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\x12 \n" +
-	"\vcertificate\x18\x02 \x01(\tR\vcertificate\"E\n" +
-	"\x1cCollectSslCertificateRequest\x12%\n" +
-	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\"A\n" +
+	"\vcertificate\x18\x02 \x01(\tR\vcertificate\"N\n" +
+	"\x1cCollectSslCertificateRequest\x12.\n" +
+	"\x0etransaction_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\rtransactionId\"A\n" +
 	"\x1dCollectSslCertificateResponse\x12 \n" +
 	"\vcertificate\x18\x01 \x01(\tR\vcertificate2\xff\x04\n" +
 	"\n" +

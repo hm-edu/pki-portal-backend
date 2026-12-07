@@ -33,10 +33,6 @@ func (h *Handler) ListActiveCertificates(ctx context.Context, req *portalv1.List
 	}
 
 	domain := req.GetDomain()
-	if domain == "" {
-		logger.Warn("no domain provided")
-		return nil, connect.NewError(connect.CodeInvalidArgument, "No domain provided")
-	}
 	hub.AddBreadcrumb(&sentry.Breadcrumb{Level: sentry.LevelInfo, Message: "Loading domains"}, nil)
 	domains, err := h.domain.ListDomains(ctx, &pb.ListDomainsRequest{User: user, Approved: true})
 	if err != nil {
@@ -114,11 +110,6 @@ func (h *Handler) RevokeCertificate(ctx context.Context, req *portalv1.RevokeSsl
 		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
 
-	if req.GetSerial() == "" || req.GetReason() == "" {
-		logger.Error("error while validating request")
-		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid request")
-	}
-
 	logger.Info("trying to revoke certificate", zap.String("serial", req.GetSerial()), zap.String("reason", req.GetReason()))
 	details, err := h.ssl.CertificateDetails(ctx, &pb.CertificateDetailsRequest{Serial: req.GetSerial()})
 	if err != nil {
@@ -192,9 +183,6 @@ func (h *Handler) CollectCertificate(ctx context.Context, req *portalv1.CollectS
 		logger.Error("error getting user from request", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
-	if req.GetTransactionId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "No transaction provided")
-	}
 	logger = logger.With(zap.String("transaction_id", req.GetTransactionId()))
 
 	resp, err := h.ssl.CollectCertificate(ctx, &pb.CollectSslRequest{TransactionId: req.GetTransactionId()})
@@ -240,11 +228,6 @@ func (h *Handler) issue(ctx context.Context, csrPEM string, wait bool) (*pb.Issu
 		hub.CaptureException(err)
 		logger.Error("error getting user from request", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
-	}
-
-	if csrPEM == "" {
-		logger.Error("error while parsing csr: no csr provided")
-		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid request")
 	}
 
 	block, _ := pem.Decode([]byte(csrPEM))

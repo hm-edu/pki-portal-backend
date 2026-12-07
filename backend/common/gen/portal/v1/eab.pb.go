@@ -7,6 +7,7 @@
 package portalv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -347,7 +348,7 @@ var File_portal_v1_eab_proto protoreflect.FileDescriptor
 
 const file_portal_v1_eab_proto_rawDesc = "" +
 	"\n" +
-	"\x13portal/v1/eab.proto\x12\tportal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x92\x01\n" +
+	"\x13portal/v1/eab.proto\x12\tportal.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x92\x01\n" +
 	"\x12ExternalAccountKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tkey_bytes\x18\x02 \x01(\tR\bkeyBytes\x125\n" +
@@ -355,13 +356,13 @@ const file_portal_v1_eab_proto_rawDesc = "" +
 	"\acomment\x18\x04 \x01(\tR\acomment\"\x11\n" +
 	"\x0fListKeysRequest\"E\n" +
 	"\x10ListKeysResponse\x121\n" +
-	"\x04keys\x18\x01 \x03(\v2\x1d.portal.v1.ExternalAccountKeyR\x04keys\",\n" +
-	"\x10CreateKeyRequest\x12\x18\n" +
-	"\acomment\x18\x01 \x01(\tR\acomment\"D\n" +
+	"\x04keys\x18\x01 \x03(\v2\x1d.portal.v1.ExternalAccountKeyR\x04keys\"Y\n" +
+	"\x10CreateKeyRequest\x12E\n" +
+	"\acomment\x18\x01 \x01(\tB+\xbaH(r&\x18\xff\x012!^[a-zA-Z0-9_.: üäöÄÖÜß-]*$R\acomment\"D\n" +
 	"\x11CreateKeyResponse\x12/\n" +
-	"\x03key\x18\x01 \x01(\v2\x1d.portal.v1.ExternalAccountKeyR\x03key\"\"\n" +
-	"\x10DeleteKeyRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x13\n" +
+	"\x03key\x18\x01 \x01(\v2\x1d.portal.v1.ExternalAccountKeyR\x03key\"+\n" +
+	"\x10DeleteKeyRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x02id\"\x13\n" +
 	"\x11DeleteKeyResponse2\xe1\x01\n" +
 	"\n" +
 	"EabService\x12C\n" +

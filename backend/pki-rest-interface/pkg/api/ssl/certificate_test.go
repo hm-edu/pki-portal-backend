@@ -16,9 +16,9 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/golang-jwt/jwt/v5"
 	pb "github.com/hm-edu/portal-apis"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/hm-edu/portal-common/auth"
 	portalv1 "github.com/hm-edu/portal-common/gen/portal/v1"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -167,9 +167,5 @@ func TestCollectCertificate(t *testing.T) {
 	t.Run("other failure", func(t *testing.T) {
 		_, err := collect(t, &fakeSSL{collectErr: connect.NewError(connect.CodeDataLoss, "broken")})
 		assert.Equal(t, connect.CodeInternal, connect.CodeOf(err))
-	})
-	t.Run("no transaction", func(t *testing.T) {
-		_, err := NewHandler(domains, &fakeSSL{}).CollectCertificate(userContext(t), &portalv1.CollectSslCertificateRequest{})
-		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	})
 }

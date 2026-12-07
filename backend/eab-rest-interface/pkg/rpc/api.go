@@ -10,8 +10,8 @@ import (
 	"github.com/hm-edu/eab-rest-interface/ent/eabkey"
 	"github.com/hm-edu/eab-rest-interface/pkg/database"
 	pb "github.com/hm-edu/portal-apis"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/hm-edu/portal-common/helper"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 
 	"go.uber.org/zap"
 )

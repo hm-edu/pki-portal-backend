@@ -131,12 +131,6 @@ func (h *Handler) CreateDomain(ctx context.Context, req *portalv1.CreateDomainRe
 		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
 	}
 
-	if err := h.validator.Validate(&struct {
-		FQDN string `validate:"required,fqdn"`
-	}{FQDN: req.GetFqdn()}); err != nil {
-		logger.Error("Validating request failed", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInvalidArgument, "Invalid Request").WithCause(err)
-	}
 	logger = logger.With(zap.String("fqdn", req.GetFqdn()))
 
 	allDomains, err := h.domainStore.ListAllDomains(ctx, false)

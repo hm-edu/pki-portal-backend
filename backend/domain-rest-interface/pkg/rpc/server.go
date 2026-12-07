@@ -4,7 +4,7 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/hm-edu/domain-rest-interface/pkg/store"
-	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	commonRpc "github.com/hm-edu/portal-common/rpc"
 
 	"go.uber.org/zap"

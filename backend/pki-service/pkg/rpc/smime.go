@@ -17,7 +17,7 @@ import (
 	"github.com/hm-edu/pki-service/ent/smimecertificate"
 	"github.com/hm-edu/pki-service/pkg/cfg"
 	pb "github.com/hm-edu/portal-apis"
-	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 
 	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/emptypb"

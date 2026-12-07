@@ -50,13 +50,15 @@ Errors are returned as [Connect errors](https://connectrpc.com/docs/protocol#err
 
 Issuing a server certificate may take several minutes. `SslService.IssueCertificate` blocks until the certificate is issued, which is handy for scripts. Interactive clients like the frontend use `RequestCertificate`, which returns a transaction id, and poll `CollectCertificate` with it every few seconds until it returns the certificate. For this, `pki-rest-interface` must be allowed to call `/pkiService.SSLService/CollectCertificate` of the `pki-service` (see the Istio `AuthorizationPolicy`).
 
+The requests are validated against the rules annotated in the proto files ([protovalidate](https://protovalidate.com/)), e.g. the FQDN of a new domain or the comment of an EAB key. Invalid requests fail with the code `invalid_argument`; the violated rules are attached to the error as a `buf.validate.Violations` detail. The frontend evaluates the same rules before calling the API.
+
 In addition, `GET /healthz` and `GET /readyz` are served on the same port for probes.
 
 The Go code is generated into `backend/common/gen` using [buf](https://buf.build); run `go generate ./...` inside `backend/common` after changing the proto files. No tools need to be installed for this.
 
 ## Internal APIs
 
-The services talk to each other using [Connect](https://connectrpc.com/). The messages are defined in [hm-edu/portal-apis](https://github.com/hm-edu/portal-apis); the Connect handlers and clients are generated into `backend/common/portalapisconnect` (run `go generate ./...` inside `backend/common` after updating `portal-apis`). The shared server and client setup lives in `backend/common/rpc`.
+The services talk to each other using [Connect](https://connectrpc.com/). The messages, handlers and clients of these internal APIs are defined in [hm-edu/portal-apis](https://github.com/hm-edu/portal-apis) (packages `portal-apis` and `portal-apis/portalapisconnect`), which is also used by the [ACME service](https://github.com/hm-edu/pki-acme-service). The shared server and client setup lives in `backend/common/rpc`.
 
 Every server is reachable using the Connect, the gRPC and the gRPC-Web protocol on the port configured by `--grpc-port` and provides the gRPC health checking and reflection APIs. So existing gRPC clients and tools like `grpc_health_probe` or `grpcurl` keep working, and the APIs can also be called using plain HTTP:
 

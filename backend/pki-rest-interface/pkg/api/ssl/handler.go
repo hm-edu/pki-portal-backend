@@ -1,7 +1,7 @@
 package ssl
 
 import (
-	"github.com/hm-edu/portal-common/portalapisconnect"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 )
 
 // Handler implements the SslService of the public API.

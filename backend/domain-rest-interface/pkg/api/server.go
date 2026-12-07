@@ -9,9 +9,9 @@ import (
 	"github.com/hm-edu/domain-rest-interface/pkg/api/domains"
 	"github.com/hm-edu/domain-rest-interface/pkg/database"
 	"github.com/hm-edu/domain-rest-interface/pkg/store"
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	commonApi "github.com/hm-edu/portal-common/api"
 	"github.com/hm-edu/portal-common/gen/portal/v1/portalv1connect"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 	"github.com/hm-edu/portal-common/rpc"
 
 	"go.uber.org/zap"

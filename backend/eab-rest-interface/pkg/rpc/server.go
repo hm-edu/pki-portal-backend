@@ -3,8 +3,8 @@ package rpc
 import (
 	"connectrpc.com/connect/v2"
 
+	"github.com/hm-edu/portal-apis/portalapisconnect"
 	"github.com/hm-edu/portal-common/interceptor"
-	"github.com/hm-edu/portal-common/portalapisconnect"
 	commonRpc "github.com/hm-edu/portal-common/rpc"
 
 	"go.uber.org/zap"
