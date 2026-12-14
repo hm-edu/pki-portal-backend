@@ -85,7 +85,7 @@ require (
 	github.com/hm-edu/portal-apis v0.0.0-20261207071608-89e56dc604ca
 	github.com/hm-edu/portal-common v0.0.0-20260722073307-cfc43baae4ea
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/mattn/go-sqlite3 v1.14.53
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/miekg/dns v1.1.74
 	github.com/prometheus/client_golang v1.25.0
 	github.com/spf13/cobra v1.10.2
