@@ -17,7 +17,9 @@ jobs:
       - name: Execute update script
         run: ./helper/update.sh
 
+      # also runs when a module had to be rolled back: the others still get their updates
       - name: Create Pull Request
+        if: ${{ !cancelled() }}
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ secrets.PAT }}
