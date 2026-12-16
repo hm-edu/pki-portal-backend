@@ -1,7 +1,7 @@
 version: "3"
 services:
   postgresql:
-    image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
+    image: postgres:15@sha256:02a881146a11991876f2cdabee286fab4bacdea14250daab39a0da1aa8462ae1
     container_name: postgres
     restart: always
     volumes:
