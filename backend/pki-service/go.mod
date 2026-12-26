@@ -38,11 +38,11 @@ require (
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
-	github.com/pandatix/go-abnf v0.5.5 // indirect
+	github.com/pandatix/go-abnf v0.6.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pquerna/otp v1.5.0 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
-	github.com/prometheus/common v0.74.0 // indirect
+	github.com/prometheus/common v0.75.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/rs/cors v1.11.1 // indirect
@@ -84,7 +84,7 @@ require (
 	github.com/hm-edu/harica v1.13.0
 	github.com/hm-edu/portal-apis v0.0.0-20261207071608-89e56dc604ca
 	github.com/hm-edu/portal-common v0.0.0-20260722073307-cfc43baae4ea
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/miekg/dns v1.1.74
 	github.com/prometheus/client_golang v1.25.0
