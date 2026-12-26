@@ -11,7 +11,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/hm-edu/portal-apis v0.0.0-20261207071608-89e56dc604ca
 	github.com/hm-edu/portal-common v0.0.0-20260613132347-a1589de7a36f
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
