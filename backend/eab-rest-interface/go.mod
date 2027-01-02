@@ -9,7 +9,7 @@ require (
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/hm-edu/portal-apis v0.0.0-20261207071608-89e56dc604ca
 	github.com/hm-edu/portal-common v0.0.0-20260613132347-a1589de7a36f
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/smallstep/certificates v0.31.0
 	github.com/smallstep/nosql v0.8.0
 	github.com/spf13/cobra v1.10.2
@@ -109,7 +109,7 @@ require (
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.74.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
-	github.com/rs/cors v1.11.1 // indirect
+	github.com/rs/cors v1.12.0 // indirect
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
 	github.com/sagikazarmark/locafero v0.12.0 // indirect
@@ -163,9 +163,9 @@ require (
 
 replace github.com/hm-edu/portal-common => ../common
 
-replace github.com/smallstep/nosql => github.com/hm-edu/nosql v0.4.1-0.20261130192259-674f320600b8
+replace github.com/smallstep/nosql => github.com/hm-edu/nosql v0.4.1-0.20261214192216-fb7b209c1e40
 
-replace github.com/smallstep/certificates => github.com/hm-edu/certificates v0.18.3-0.20261215134153-039e342c1bf5
+replace github.com/smallstep/certificates => github.com/hm-edu/certificates v0.19.0
 
 replace github.com/dgraph-io/ristretto => github.com/dgraph-io/ristretto v0.2.0
 
